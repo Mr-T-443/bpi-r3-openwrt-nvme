@@ -12,66 +12,42 @@ sudo apt install -y build-essential clang flex bison g++ gawk gcc-multilib \
 
 ## 2. Source Tree Architecture
 * **Main Git Repository:** `/home/shuhaib/openwrt` (bare/upstream tracking + shared `dl/` cache & `50 GB` `.ccache`).
-* **Stable 25.12.6 Worktree:** `/home/shuhaib/openwrt-25.12.6` (detached at official tag `v25.12.6`, Linux `6.12`).
-  * Symlinks `/home/shuhaib/openwrt-25.12.6/dl -> /home/shuhaib/openwrt/dl` and `.ccache -> /home/shuhaib/openwrt/.ccache` avoid redownloading sources and maximize compile cache hits.
+* **Disposable Build Worktree:** `/home/shuhaib/openwrt-build-v25.12.6` (detached at official tag `v25.12.6`, Linux `6.12`).
+  * Symlinks `/home/shuhaib/openwrt-build-v25.12.6/dl -> /home/shuhaib/openwrt/dl` and `.ccache -> /home/shuhaib/openwrt/.ccache` avoid redownloading sources and maximize compile cache hits.
+* **Three-Layer Build & Audit Pipeline:**
+  * `scripts/build-firmware.sh` — creates/refreshes the disposable worktree, updates `openwrt-25.12` feeds, merges `config/kernel-nvme-perf.fragment`, combines `configs/` + local `/home/shuhaib/.bpi-r3-secrets/`, compiles with `-j5`, packs `openwrt-bpi-r3-nvme.itb`, writes `releases/<tag>-<timestamp>/` (symlinked at `releases/latest`), and runs `scripts/audit-image.sh`.
 * **Custom Bootloader Sources (built once, flashed to eMMC):**
   * `/home/shuhaib/u-boot` (Frank-W `2026-07-bpi` branch with MT7986 PCIe Gen3 + NVMe + `bootmenu_default=3`)
   * `/home/shuhaib/mtk-atf` (MediaTek ARM Trusted Firmware `BL2` + `BL31` packaging `u-boot.bin` into `fip.bin`)
-* **Project & Artifacts Directory:** `/home/shuhaib/bpi-r3-nvme-out/`
+* **Project & Artifacts Directory:** `/home/shuhaib/bpi-r3-nvme-out/` (releases in `releases/latest/`).
 
-## 3. Reproducing the Build from Scratch (Any Clean Machine or New Release)
+## 3. Reproducing the Build from Scratch (Recommended Three-Layer Script)
 ```bash
-# 1. Create clean worktree on target release tag
-git -C /home/shuhaib/openwrt fetch --tags
-git -C /home/shuhaib/openwrt worktree add --detach /home/shuhaib/openwrt-25.12.6 v25.12.6
-cd /home/shuhaib/openwrt-25.12.6
+cd /home/shuhaib/bpi-r3-nvme-out
 
-# 2. Share dl/ & ccache (optional, saves 40+ min)
-ln -sfn /home/shuhaib/openwrt/dl dl
-ln -sfn /home/shuhaib/openwrt/.ccache .ccache
+# Full clean build with local ~/.bpi-r3-secrets/ overlay + automated audit
+./scripts/build-firmware.sh --tag v25.12.6 --clean-worktree
 
-# 3. Update & install release-pinned feeds
-./scripts/feeds update -a
-./scripts/feeds install -a
+# Public / sanitized build without private credentials
+./scripts/build-firmware.sh --no-secrets
 
-# 4. Apply built-in NVMe + Zero-Power-Saving kernel patch
-git apply /home/shuhaib/bpi-r3-nvme-out/config/kernel-6.12-nvme-perf.patch
-
-# 5. Copy canonical custom overlay into files/ and add your local SSH key + MQTT passwd
-mkdir -p files
-cp -a /home/shuhaib/bpi-r3-nvme-out/configs/* files/
-cp ~/.ssh/id_ed25519.pub files/root/.ssh/authorized_keys
-# Create files/etc/mosquitto/passwd using mosquitto_passwd -b -c before building (or on router after boot)
-chmod +x files/etc/init.d/* files/etc/uci-defaults/* files/etc/hotplug.d/iface/* files/usr/local/bin/*.sh
-chmod 600 files/root/.ssh/authorized_keys
-
-# 6. Restore minimal reproducible diffconfig seed & expand
-cp /home/shuhaib/bpi-r3-nvme-out/config/diffconfig-25.12.6 .config
-make defconfig
-
-# 7. Download & compile
-make download -j8
-make -j$(($(nproc)+1))
-
-# 8. Package clean 6 MiB NVMe kernel FIT image (no unused squashfs loadable)
-cp -v bin/targets/mediatek/filogic/openwrt-mediatek-filogic-bananapi_bpi-r3-* /home/shuhaib/bpi-r3-nvme-out/
-mkimage -f /home/shuhaib/bpi-r3-nvme-out/openwrt-bpi-r3-nvme.its /home/shuhaib/bpi-r3-nvme-out/openwrt-bpi-r3-nvme.itb
+# Re-run post-build audit independently
+./scripts/audit-image.sh /home/shuhaib/bpi-r3-nvme-out/releases/latest --expect-secrets
 ```
 
 ## 4. Fast Incremental Rebuilds
 
-| Change Type | Command (inside `/home/shuhaib/openwrt-25.12.6`) | Time |
+| Change Type | Command (inside `/home/shuhaib/openwrt-build-v25.12.6`) | Time |
 |---|---|---|
 | Edit files inside `files/` only | `make package/install target/install -j5` | ~30–60 sec |
 | Add/remove packages in `.config` | `make defconfig && make -j5` | ~3–10 min |
-| Edit kernel config (`config-6.12`) | `make target/linux/compile target/install -j5` then `mkimage -f /home/shuhaib/bpi-r3-nvme-out/openwrt-bpi-r3-nvme.its /home/shuhaib/bpi-r3-nvme-out/openwrt-bpi-r3-nvme.itb` | ~5–8 min |
-| Full repeatable rebuild | `/home/shuhaib/bpi-r3-nvme-out/rebuild-all.sh` | ~15–25 min (warm ccache) |
+| Edit kernel config (`config-6.12`) | `make target/linux/compile target/install -j5` | ~5–8 min |
+| Full repeatable rebuild (reuse worktree) | `./scripts/build-firmware.sh --tag v25.12.6` | ~15–25 min (warm ccache) |
 
 ## 5. Saving Config Changes Back to Project Repo
 Whenever you run `make menuconfig` or edit `files/`:
 ```bash
-cd /home/shuhaib/openwrt-25.12.6
+cd /home/shuhaib/openwrt-build-v25.12.6
 ./scripts/diffconfig.sh > /home/shuhaib/bpi-r3-nvme-out/config/diffconfig-25.12.6
 cp -f .config /home/shuhaib/bpi-r3-nvme-out/config/full-25.12.6.config
-cp -a files/* /home/shuhaib/bpi-r3-nvme-out/configs/
 ```

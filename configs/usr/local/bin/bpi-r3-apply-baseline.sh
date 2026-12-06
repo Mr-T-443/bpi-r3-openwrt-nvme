@@ -2,14 +2,26 @@
 # Banana Pi BPI-R3 — Reusable Clean Baseline Configuration Script
 # Executed automatically on first boot AND during bpi-r3-factory-reset.sh.
 # IMPORTANT: Leaves network.wan / PPPoE completely untouched (default DHCP).
-# IMPORTANT: Does NOT create Samba or AdGuard Home Web UI credentials — user sets them manually.
+# IMPORTANT: If /usr/share/bpi-r3/root.shadow.hash was baked via ~/.bpi-r3-secrets,
+#            restores only the root password hash without touching package system accounts.
 
 set -e
 
-# 1. Hostname & IST Timezone (disable busybox sysntpd since chronyd owns UDP/123)
+# 0. Apply pre-baked root password hash (from private local build overlay, if present)
+if [ -s /usr/share/bpi-r3/root.shadow.hash ] && [ -f /etc/shadow ]; then
+	ROOT_HASH=$(tr -d '\r\n' < /usr/share/bpi-r3/root.shadow.hash)
+	if [ -n "$ROOT_HASH" ]; then
+		awk -F: -v OFS=: -v h="$ROOT_HASH" '$1 == "root" { $2 = h } { print }' /etc/shadow > /etc/shadow.bpi.tmp
+		chmod 600 /etc/shadow.bpi.tmp
+		mv -f /etc/shadow.bpi.tmp /etc/shadow
+	fi
+fi
+
+# 1. Hostname, IST Timezone & Cron Log Level (disable busybox sysntpd since chronyd owns UDP/123)
 uci set system.@system[0].hostname='bpir3'
 uci set system.@system[0].zonename='Asia/Kolkata'
 uci set system.@system[0].timezone='IST-5:30'
+uci set system.@system[0].cronloglevel='7'
 uci set system.ntp.enabled='0'
 uci set system.ntp.enable_server='0'
 uci commit system
@@ -96,6 +108,14 @@ mkdir -p /srv/share /srv/downloads /srv/data/aria2 /srv/data/vnstat /srv/data/nl
 chmod 750 /root
 chmod 700 /root/.ssh /etc/wireguard /etc/wireguard/peers /etc/adguardhome /srv/data/adguardhome
 [ -f /root/.ssh/authorized_keys ] && chmod 600 /root/.ssh/authorized_keys
+for k in /etc/ssh/ssh_host_*_key; do
+	[ -f "$k" ] && chmod 600 "$k"
+done
+for k in /etc/ssh/ssh_host_*_key.pub; do
+	[ -f "$k" ] && chmod 644 "$k"
+done
+[ -f /etc/samba/smbpasswd ] && chmod 600 /etc/samba/smbpasswd
+[ -f /etc/samba/secrets.tdb ] && chmod 600 /etc/samba/secrets.tdb
 
 chown root:nas /srv/share
 chmod 2775 /srv/share
@@ -107,6 +127,7 @@ chmod 755 /srv/data/aria2 /srv/data/vnstat /srv/data/nlbwmon
 
 if grep -q '^adguardhome:' /etc/passwd; then
 	chown -R adguardhome:adguardhome /etc/adguardhome /srv/data/adguardhome
+	[ -f /etc/adguardhome/adguardhome.yaml ] && chmod 600 /etc/adguardhome/adguardhome.yaml
 fi
 if grep -q '^chrony:' /etc/passwd; then
 	chown -R chrony:chrony /etc/chrony/nts
@@ -190,8 +211,8 @@ if [ -f /etc/config/uhttpd ]; then
 	uci commit uhttpd
 fi
 
-# 9. Disable unused/conflicting services; keep PBR & ser2net off until user explicitly needs them
-for svc in sysntpd ubihealthd pbr ser2net https-dns-proxy; do
+# 9. Keep optional/on-demand daemons disabled at boot until configured by user
+for svc in sysntpd ubihealthd pbr ser2net cloudflared https-dns-proxy; do
 	/etc/init.d/${svc} disable 2>/dev/null || true
 	/etc/init.d/${svc} stop 2>/dev/null || true
 done
@@ -199,9 +220,13 @@ if [ -f /etc/config/pbr ]; then
 	uci set pbr.config.enabled='0'
 	uci commit pbr
 fi
+if [ -f /etc/config/cloudflared ]; then
+	uci set cloudflared.config.enabled='0'
+	uci commit cloudflared
+fi
 
 # 10. Enable lean high-performance core services
-for svc in ds1307-rtc bpi-r3-perf chronyd adguardhome dnsmasq irqbalance avahi-daemon mosquitto samba4 wsdd2 aria2 vnstat nlbwmon sshd cron; do
+for svc in ds1307-rtc bpi-r3-perf chronyd adguardhome dnsmasq irqbalance avahi-daemon mosquitto samba4 wsdd2 aria2 vnstat nlbwmon ttyd sshd cron; do
 	/etc/init.d/${svc} enable 2>/dev/null || true
 done
 uci set irqbalance.irqbalance.enabled='1'

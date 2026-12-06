@@ -1,4 +1,4 @@
-# Compiled firmware binaries, bootloaders & archives (reproducible via rebuild-all.sh)
+# Compiled firmware binaries, bootloaders, releases & archives (reproducible via scripts/build-firmware.sh)
 *.itb
 *.itb.bak
 *.bin
@@ -9,14 +9,21 @@
 *.dtbo
 *.bak
 archive*/
+releases/
 stock-emmc-backup/
 
 # Live router config backups & secrets — NEVER commit!
 router-backups/
 configs/etc/mosquitto/passwd
 configs/root/.ssh/authorized_keys
+configs/etc/ssh/ssh_host_*
+configs/etc/samba/smbpasswd
+configs/etc/samba/secrets.tdb
+configs/usr/share/bpi-r3/root.shadow.hash
 **/smbpasswd
 **/secrets.tdb
+**/root.shadow.hash
+**/users.yaml
 *.key
 *.pem
 *.crt

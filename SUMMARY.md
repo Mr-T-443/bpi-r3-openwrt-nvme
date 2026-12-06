@@ -47,15 +47,17 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 | **OS / Kernel** | Ubuntu 26.10 (`Linux 7.3.0-11-generic x86_64`) |
 | **Resources** | 4 CPU threads (`make -j5`, `make download -j8`), 15 GiB RAM, 348 GiB free NVMe |
 | **Main OpenWrt Repo** | `/home/shuhaib/openwrt` (upstream mirror + shared `dl/` + `50 GB` `.ccache`, ~4.4 GB populated) |
-| **Stable Build Worktree** | `/home/shuhaib/openwrt-25.12.6` — detached HEAD at `64900e756e` (`v25.12.6`), symlinks `dl` & `.ccache` to `/home/shuhaib/openwrt/` |
+| **Stable Build Worktree** | `/home/shuhaib/openwrt-build-v25.12.6` — disposable worktree at `64900e756e` (`v25.12.6`), symlinks `dl` & `.ccache` to `/home/shuhaib/openwrt/` |
+| **Build & Audit Pipeline** | Three-layer `scripts/build-firmware.sh` + `scripts/audit-image.sh` + `/home/shuhaib/.bpi-r3-secrets/` (read-only local secrets) |
 | **Custom Bootloader Trees** | `/home/shuhaib/u-boot` (Frank-W `2026-07-bpi`, commit `191a500a59c`) & `/home/shuhaib/mtk-atf` (commit `5ef7f379d5d`) |
 | **Project / Git Repo Root** | `/home/shuhaib/bpi-r3-nvme-out/` (GitHub: `Mr-T-443/bpi-r3-openwrt-nvme`) |
+| **Verified Live Backup** | `/home/shuhaib/bpi-r3-backups/latest` (untouched live router `/etc` + config backup) |
 
-### Pinned OpenWrt `v25.12.6` Feeds (`feeds.conf.default`)
-* `packages`: `093d551675b1119a06ef224d419905e8d6b2af1a`
-* `luci`: `75a306df84a020c57a631ef5b4c02ace56d93387`
-* `routing`: `48c808034414a2112cf9d5261a20a320e8d0d170`
-* `telephony`: `2618106d5846a4a542fdf5809f0d3ed228ce439b`
+### Pinned OpenWrt `v25.12.6` Feeds (`openwrt-25.12` branch, `build-provenance.txt`)
+* `packages`: `c0b9fa485736fcf9786ddf41a27ff484708024ce` (includes `adguardhome 1.0.1-r1` + `golang1.27`)
+* `luci`: `397a3fe3ec07ed6a9c7860fbd3acaffd7682ef33`
+* `routing`: `bfe1c696846e6c5bf69df97d155f639879cf9729`
+* `telephony`: `c58ec5a6703966dcccb53d0919698c8aba3a9ef5`
 * `video`: `094bf58da6682f895255a35a84349a79dab4bf95`
 
 ---
@@ -68,20 +70,20 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 | **OpenWrt `25.12.6` (`Linux 6.12.112`)** | Yes | Yes | Yes | **Verified** — `r33311-981c978eff`, `456.9G` `/` + `/boot` |
 | **Kernel Patch (Built-In NVMe + Zero Power-Save)** | Yes | Yes | Yes | **Verified** — `pcie_aspm=[performance]`, `usbcore.autosuspend=-1`, NVMe queue `[none]`, EEE off |
 | **Full OpenSSH `10.6_p1` + SFTP (No Dropbear)** | Yes | Yes | Yes | **Verified** — Ed25519 SSH + `sftp` live tested; Dropbear absent |
-| **AdGuard Home `1.0.1` (Port 53, DoH3/DoT/DoQ) + `dnsmasq-full:5354`** | Yes | Yes | Pending rebuild* | **Verified (post-reboot)** — 570,111 rules active, `doubleclick.net`→`0.0.0.0`/`::` (`0.24 ms`), DNSSEC `ad`+`SERVFAIL`, dual-stack IPv4+IPv6, DHCP Opt 6+RDNSS, `fw4` port 53 intercept & 853 block, Web UI `:8080` auth enabled, `https-dns-proxy` purged |
+| **AdGuard Home `1.0.1` (Port 53, DoH3/DoT/DoQ) + `dnsmasq-full:5354`** | Yes | Yes | Yes | **Verified** — 570,111 rules active, `doubleclick.net`→`0.0.0.0`/`::` (`0.24 ms`), DNSSEC `ad`+`SERVFAIL`, dual-stack IPv4+IPv6, DHCP Opt 6+RDNSS, `fw4` port 53 intercept & 853 block, Web UI `:8080` auth enabled, `https-dns-proxy` purged |
 | **Chrony NTS + Outage-Aware Monday Reboot** | Yes | Yes | Yes | **Verified** — Stratum 4 (`time.cloudflare.com`, RMS `6.75 ms`); `bpi-r3-safe-reboot.sh --check` passed |
 | **MQTT (`mosquitto-ssl`, TCP 1883 + WS 9001 + Auth)** | Yes | Config + `.example` | Yes | **Verified** — anon blocked, bidirectional QoS 1 TCP↔WS passed, NVMe persistence survived restart, WAN blocked |
-| **Safe Native-NVMe Factory Reset** | Yes | Yes | Yes* | **Verified** — full wipe/reset executed live; `uhttpd` `-u /ubus` fix + `chmod 750 /root` + AGH/Samba4 golden snapshot updated live & synced to repo |
-| **Samba4 High-Performance NAS (`io_uring`, IPv4+IPv6)** | Yes | Yes | Pending rebuild* | **Verified** — `testparm -s` clean, TCP `445` reachable on IPv4 & IPv6 ULA, Avahi `_smb._tcp` + `wsdd2` active, WAN blocked, `root` enabled in `nas` group & authenticated |
-| **Aria2 + AriaNg Web UI (`/srv/downloads`)** | Yes | Yes | Pending rebuild* | **Verified** — `aria2c` `1.37.0` RPC `6800` + `http://bpir3.lan/ariang/` HTTP 200 OK, WAN blocked |
-| **Wake-on-LAN (`etherwake`, `luci-app-wol`, `bpi-r3-wol.sh`)** | Yes | Yes | Pending rebuild* | **Verified** — installed & `bpi-r3-wol.sh list` detects LAN hosts; magic packet wake test pending target PC |
-| **NVMe Monitoring (`vnstat2`, `nlbwmon`, `btop`, `ncdu`)** | Yes | Yes | Pending rebuild* | **Verified** — `vnstatd` & `nlbwmon` writing to `/srv/data/{vnstat,nlbwmon}` |
+| **Safe Native-NVMe Factory Reset** | Yes | Yes | Yes | **Verified** — full wipe/reset executed live; `uhttpd` `-u /ubus` fix + `chmod 750 /root` + AGH/Samba4 golden snapshot updated live & synced to repo |
+| **Samba4 High-Performance NAS (`io_uring`, IPv4+IPv6)** | Yes | Yes | Yes | **Verified** — `testparm -s` clean, TCP `445` reachable on IPv4 & IPv6 ULA, Avahi `_smb._tcp` + `wsdd2` active, WAN blocked, `root` enabled in `nas` group & authenticated |
+| **Aria2 + AriaNg Web UI (`/srv/downloads`)** | Yes | Yes | Yes | **Verified** — `aria2c` `1.37.0` RPC `6800` + `http://bpir3.lan/ariang/` HTTP 200 OK, WAN blocked |
+| **Wake-on-LAN (`etherwake`, `luci-app-wol`, `bpi-r3-wol.sh`)** | Yes | Yes | Yes | **Verified** — installed & `bpi-r3-wol.sh list` detects LAN hosts; magic packet wake test pending target PC |
+| **NVMe Monitoring (`vnstat2`, `nlbwmon`, `btop`, `ncdu`)** | Yes | Yes | Yes | **Verified** — `vnstatd` & `nlbwmon` writing to `/srv/data/{vnstat,nlbwmon}` |
 | **Windows & Linux Samba Client Scripts** | N/A (client) | Yes | N/A | **Partially verified** — `bash -n` passed; live mount R/W test **pending user creating Samba credentials** |
 | **WireGuard Server / Client + PBR** | Installed | Yes | Yes | **Installed, unconfigured** — packages & `bpi-r3-wg.sh` ready; no tunnels/peers created yet |
 | **BSNL FTTH PPPoE + SQM CAKE `diffserv4`** | Ready | Yes | Yes | **Intentionally untouched** — `wan` stays `dhcp`; `table inet dscp_qos` loaded; awaiting user cutover |
 | **DS1307 / DS3231 Hardware RTC + 1 Hz PPS** | Driver/init ready | Yes | Yes | **Unverified on hardware** — no RTC physically attached yet (scripts safely skip); DS3231 upgrade documented |
 
-> **Important Note on `*Pending rebuild`:** On 2026-12-06 16:46 IST, the initial `v25.12.6` firmware image (`373` packages) was compiled and deployed to `bpir3`. Subsequently, `adguardhome` (`1.0.1-r1`), `etherwake`, `luci-app-wol`, `ariang`, `vnstat2`, `luci-app-vnstat2`, `ncdu`, and `btop` were installed live (and `https-dns-proxy` + `luci-app-https-dns-proxy` purged, leaving `387` installed packages), with all configs synchronized into `/home/shuhaib/openwrt-25.12.6/{.config,files/}` and `/home/shuhaib/bpi-r3-nvme-out/{config/,configs/}`. Both the **live router** and **Git source configs** are 100% in sync; running `./rebuild-all.sh` on `minipc` will regenerate `rootfs.tar.gz` with all `387` packages baked in. Total live RAM footprint with AdGuard Home + 570k rules + all services running: **`~258 MiB` used / `~1,723 MiB` available** out of `2,036 MiB`.
+> **Clean Reproducible Build Verified (`releases/latest/`):** On 2026-12-07 05:18 IST, `scripts/build-firmware.sh --tag v25.12.6 --clean-worktree` completed a full clean build from `/home/shuhaib/openwrt-build-v25.12.6` with `openwrt-25.12` feeds and `~/.bpi-r3-secrets/`, producing `367` baked `apk` packages (`openwrt-bpi-r3-nvme.itb` `6.2M`, `openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz` `62M`, `openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz` `56M`, `openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb` `54M`) and passing `scripts/audit-image.sh --expect-secrets` with `0` failures. Total live RAM footprint with AdGuard Home + 570k rules + all services running: **`~258 MiB` used / `~1,723 MiB` available** out of `2,036 MiB`.
 
 ---
 
@@ -91,16 +93,23 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 1. **MT7986 BootROM** reads DIP switches (`A=0, B=1, C=1, D=0` → eMMC).
 2. **eMMC `mmcblk0boot0`** loads custom **MTK ATF BL2** (`bpi-r3_emmc_bl2.img`).
 3. **eMMC `mmcblk0p3`** loads **BL31 + Frank-W U-Boot `2026-07-bpi`** (`bpi-r3_emmc_fip.bin`) with PCIe Gen3 + NVMe drivers and `bootmenu_default=3`.
-4. **U-Boot** runs `pci enum; nvme scan`, loads `/uEnv.txt` and `/openwrt-bpi-r3.itb` (a lean `6.0 MiB` kernel+FDT+overlays FIT built from `openwrt-bpi-r3-nvme.its` without a 39 MiB unused SquashFS loadable) from `nvme 0:1` (FAT32 `BPI-BOOT`).
+4. **U-Boot** runs `pci enum; nvme scan`, loads `/uEnv.txt` and `/openwrt-bpi-r3.itb` (a lean `6.2 MiB` kernel+FDT+overlays FIT built from `openwrt-bpi-r3-nvme.its` without an unused SquashFS loadable) from `nvme 0:1` (FAT32 `BPI-BOOT`).
 5. **Linux `6.12.112`** initializes PCIe Gen3 and NVMe using **built-in** drivers (`CONFIG_NVME_CORE=y`, `CONFIG_BLK_DEV_NVME=y`, `CONFIG_EXT4_FS=y`) and mounts `/dev/nvme0n1p2` directly read-write as `/` (`fstools_overlay_name=nvme_native_no_overlay` prevents `mount_root` from ever attaching SPI-NAND's `rootfs_data`).
 
-### 4.2 Kernel Patch (`config/kernel-6.12-nvme-perf.patch`)
-Applied to `target/linux/mediatek/filogic/config-6.12`:
-* `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y` (disabled `USERSPACE` default, `POWERSAVE`, `CONSERVATIVE`, `ONDEMAND`, `SCHEDUTIL`)
-* `CONFIG_PCIEASPM_PERFORMANCE=y` (disabled `POWERSAVE` / `POWER_SUPERSAVE`)
-* `CONFIG_USB_AUTOSUSPEND_DELAY=-1`
-* `CONFIG_NVME_CORE=y`, `CONFIG_BLK_DEV_NVME=y`, `CONFIG_NVME_HWMON=y`, `# CONFIG_NVME_MULTIPATH is not set`
-* `CONFIG_CPU_IDLE`, `CONFIG_SUSPEND`, `CONFIG_HIBERNATION` all remain unset (`generic/config-6.12`).
+### 4.2 Compiler Flags & Kernel Fragment (`config/kernel-nvme-perf.fragment`)
+* **Userspace & Kernel Compiler Flags (`config/diffconfig-25.12.6`):**
+  * `CONFIG_TARGET_OPTIMIZATION="-O2 -pipe -mcpu=cortex-a53+crc+crypto"`
+  * `CONFIG_OPENSSL_OPTIMIZE_SPEED=y`, `CONFIG_ZLIB_OPTIMIZE_SPEED=y`
+  * `CONFIG_KERNEL_CC_OPTIMIZE_FOR_PERFORMANCE=y`
+  * `CONFIG_PKG_CC_STACKPROTECTOR_STRONG=y`, `CONFIG_KERNEL_CC_STACKPROTECTOR_STRONG=y`
+  * `CONFIG_PKG_FORTIFY_SOURCE_2=y`, `CONFIG_PKG_RELRO_FULL=y`
+* **Kernel Fragment (`config/kernel-nvme-perf.fragment`, merged into `target/linux/mediatek/filogic/config-6.12`):**
+  * `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`, `CONFIG_INIT_STACK_ALL_ZERO=y`, `CONFIG_HARDENED_USERCOPY=y`, `CONFIG_PANIC_ON_OOPS=y`, `CONFIG_PANIC_TIMEOUT=5`
+  * `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y` (disabled `USERSPACE`, `POWERSAVE`, `CONSERVATIVE`, `ONDEMAND`, `SCHEDUTIL`)
+  * `CONFIG_PCIEASPM_PERFORMANCE=y` (disabled `POWERSAVE` / `POWER_SUPERSAVE`)
+  * `CONFIG_USB_AUTOSUSPEND_DELAY=-1`
+  * `CONFIG_NVME_CORE=y`, `CONFIG_BLK_DEV_NVME=y`, `CONFIG_NVME_HWMON=y`, `# CONFIG_NVME_MULTIPATH is not set`
+  * `CONFIG_CPU_IDLE`, `CONFIG_SUSPEND`, `CONFIG_HIBERNATION` all remain unset (`generic/config-6.12`).
 
 ### 4.3 Boot Arguments (`uEnv.txt`)
 ```text
@@ -119,15 +128,15 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 ## 5. Package Selection Summary (`config/diffconfig-25.12.6`)
 
 ### Explicitly Stripped Bloat
-`dropbear`, `dnsmasq` (replaced by `dnsmasq-full`), `wpad-basic-mbedtls`, `hostapd-common`, `iw`, `kmod-cfg80211`, `kmod-mac80211`, `kmod-mt7915e`, `kmod-mt7986-firmware`, `wifi-scripts`, `wireless-regdb`, `hd-idle`, `mwan3`, `lm-sensors-detect` (removes Perl), `bluez`, target `python3`, `btrfs`/`f2fs`/`ntfs-3g`/`ata-ahci`.
+`dropbear`, `collectd`, `luci-app-statistics`, `rrdtool1`, `librrd1`, `https-dns-proxy`, `luci-app-https-dns-proxy`, `dnsmasq` (replaced by `dnsmasq-full`), `wpad-basic-mbedtls`, `hostapd-common`, `iw`, `kmod-cfg80211`, `kmod-mac80211`, `kmod-mt7915e`, `kmod-mt7986-firmware`, `wifi-scripts`, `wireless-regdb`, `hd-idle`, `mwan3`, `lm-sensors-detect` (removes Perl), `bluez`, target `python3`, `btrfs`/`f2fs`/`ntfs-3g`/`ata-ahci`.
 
-### Included Functional Suites (`388` total installed `apk` packages)
+### Included Functional Suites (`367` total baked `apk` packages in `releases/latest/`)
 * **SSH & File Transfer:** `openssh-server`, `openssh-client`, `openssh-sftp-server`, `openssh-keygen`, `openssh-sftp-avahi-service`, `rsync`, `sshfs`, `kmod-fuse`.
-* **DNS & Time:** `dnsmasq-full` (`dnssec`, `nftset`, `dhcpv6`, `conntrack`), `https-dns-proxy`, `luci-app-https-dns-proxy`, `chrony-nts`, `ca-bundle`, `ca-certificates`, `avahi-dbus-daemon`, `avahi-utils`, `kmod-rtc-ds1307`, `kmod-pps`, `kmod-pps-gpio`, `pps-tools`.
+* **DNS & Time:** `adguardhome` (`1.0.1-r1`, built with `golang1.27`), `dnsmasq-full` (`dnssec`, `nftset`, `dhcpv6`, `conntrack`), `chrony-nts`, `ca-bundle`, `ca-certificates`, `avahi-dbus-daemon`, `avahi-utils`, `kmod-rtc-ds1307`, `kmod-pps`, `kmod-pps-gpio`, `pps-tools`.
 * **IoT MQTT:** `mosquitto-ssl` (`MOSQUITTO_LWS`, `MOSQUITTO_PASSWD`, `MOSQUITTO_CTRL`, `MOSQUITTO_DYNAMIC_SECURITY`, `libwebsockets-full`), `mosquitto-client-ssl`.
 * **NAS & Downloads:** `samba4-server`, `luci-app-samba4`, `wsdd2`, `aria2`, `aria2-openssl`, `luci-app-aria2`, `ariang`.
 * **VPN, QoS, Routing & DDNS:** `wireguard-tools`, `kmod-wireguard`, `luci-proto-wireguard`, `qrencode`, `luci-lib-uqr`, `pbr`, `luci-app-pbr`, `sqm-scripts`, `luci-app-sqm`, `kmod-sched-cake`, `kmod-ifb`, `kmod-tcp-bbr`, `irqbalance`, `luci-app-irqbalance`, `kmod-crypto-hw-safexcel`, `cloudflared`, `ddns-scripts`, `ddns-scripts-cloudflare`, `luci-app-ddns`, `luci-proto-ipv6`, `luci-proto-ppp`.
-* **Wake-on-LAN & Monitoring:** `etherwake`, `luci-app-wol`, `vnstat2`, `vnstati2`, `luci-app-vnstat2`, `nlbwmon`, `luci-app-nlbwmon`, `luci-app-statistics` (`collectd` + CPU/memory/interface/load/conntrack/ping/thermal/sensors/df/disk), `btop`, `htop`, `ncdu`, `iftop`, `mtr-nojson`, `iperf3`, `tcpdump`, `bind-dig`, `ethtool`, `conntrack`, `ip-full`.
+* **Wake-on-LAN & Monitoring:** `etherwake`, `luci-app-wol`, `vnstat2`, `vnstati2`, `luci-app-vnstat2`, `nlbwmon`, `luci-app-nlbwmon`, `btop`, `htop`, `ncdu`, `iftop`, `mtr-nojson`, `iperf3`, `tcpdump`, `bind-dig`, `ethtool`, `conntrack`, `ip-full`.
 * **NVMe, Filesystems & BPI-R3 Hardware:** `kmod-nvme`, `nvme-cli`, `smartmontools`, `fstrim`, `fio`, `block-mount`, `e2fsprogs`, `dosfstools`, `parted`, `gdisk`, `lsblk`, `blkid`, `wipefs`, `kmod-fs-{ext4,vfat,exfat}`, `gpiod-tools`, `i2c-tools`, `kmod-i2c-gpio`, `kmod-spi-dev`, `kmod-w1*`, `kmod-hwmon-pwmfan`, `lm-sensors`, `sysfsutils`, `picocom`, `ser2net` (disabled at boot), `kmod-usb3`, `kmod-usb-{acm,serial,serial-ch341,serial-cp210x,serial-ftdi,storage-uas}`, `pciutils`, `usbutils`.
 * **Admin & Web UI:** `luci`, `luci-app-firewall`, `luci-app-package-manager`, `luci-app-commands`, `luci-app-ttyd`, `ttyd`, `tmux`, `nano`, `bash`, `jq`, `tree`, `curl`, `socat`, `less`, `grep`, `sed`, `diffutils`.
 
@@ -178,14 +187,15 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 ## 7. Build, Deployment, Upgrade & Recovery Workflows
 
 ### Build & Rebuild (on `minipc`)
-* **Repeatable rebuild (`50 GB ccache`):** `/home/shuhaib/bpi-r3-nvme-out/rebuild-all.sh` (`--pull` to refresh feeds).
-* **Incremental overlay-only rebuild (~1 min):** `cd /home/shuhaib/openwrt-25.12.6 && make package/install target/install -j5`.
+* **Three-layer reproducible clean build (`50 GB ccache`):**
+  * `./scripts/build-firmware.sh --tag v25.12.6 --clean-worktree` (builds in disposable `/home/shuhaib/openwrt-build-v25.12.6`, merges `configs/` + `/home/shuhaib/.bpi-r3-secrets/`, outputs to `releases/<tag>-<timestamp>/` → `releases/latest`, and runs `scripts/audit-image.sh --expect-secrets`).
+  * `./rebuild-all.sh` forwards to `scripts/build-firmware.sh`.
+* **Incremental overlay-only rebuild (~1 min):** `cd /home/shuhaib/openwrt-build-v25.12.6 && make package/install target/install -j5`.
 * **Save `.config` / `files/` edits back to Git:**
   ```bash
-  cd /home/shuhaib/openwrt-25.12.6
+  cd /home/shuhaib/openwrt-build-v25.12.6
   ./scripts/diffconfig.sh > /home/shuhaib/bpi-r3-nvme-out/config/diffconfig-25.12.6
   cp -f .config /home/shuhaib/bpi-r3-nvme-out/config/full-25.12.6.config
-  cp -a files/* /home/shuhaib/bpi-r3-nvme-out/configs/
   ```
 
 ### Updates & Upgrades (from `minipc`)
@@ -221,9 +231,8 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 1. **User — Configure BSNL FTTH PPPoE & SQM CAKE:** Configure `network.wan` / `wan6` at cutover (or run `bpi-r3-bsnl-sqm.sh`).
 2. **User — Run Samba Client Scripts on Windows & Linux Devices:** Test `client-scripts/windows/Mount-BpiR3-Samba.ps1` and `client-scripts/linux/mount-bpir3-samba.sh` using your Samba credentials.
 3. **Optional — Inbound Encrypted DNS (AGH `Protocols → Encrypted DNS`):** If you want Android Private DNS / iOS / browsers to connect to `bpir3` over DoT/DoQ/DoH, provision a Let's Encrypt cert via `acme.sh` + Cloudflare DNS-01 and upload/mount it into `/etc/adguardhome/`.
-4. **Optional — Refresh Local `rootfs.tar.gz` Archive:** Run `./rebuild-all.sh` next time a fresh offline installable tarball is needed so `adguardhome` + the 7 post-deployment `apk` packages and latest configs are baked in.
-5. **Optional — WireGuard & Aria2 RPC Token:** Initialize WireGuard via `bpi-r3-wg.sh` and set an `aria2` RPC secret token if untrusted devices join the LAN.
-6. **Future Hardware — DS3231 RTC:** Wire directly to 3.3V I2C0 and apply the 2-line `sed` switch in `docs/05`.
+4. **Optional — WireGuard & Aria2 RPC Token:** Initialize WireGuard via `bpi-r3-wg.sh` and set an `aria2` RPC secret token if untrusted devices join the LAN.
+5. **Future Hardware — DS3231 RTC:** Wire directly to 3.3V I2C0 and apply the 2-line `sed` switch in `docs/05`.
 
 ---
 
@@ -237,7 +246,10 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 ├── uEnv.txt                            # U-Boot NVMe boot environment & zero-power-save cmdline
 ├── openwrt-bpi-r3-nvme.its             # 6 MiB kernel+FDT+overlays FIT descriptor
 ├── mt7986a-bananapi-bpi-r3-pps-sqw.dtso # Optional 1 Hz PPS-GPIO DT overlay
-├── rebuild-all.sh                      # Repeatable OpenWrt 25.12.6 rebuild script
+├── scripts/
+│   ├── build-firmware.sh               # Three-layer reproducible OpenWrt builder
+│   └── audit-image.sh                  # Automated post-build firmware & secret auditor
+├── rebuild-all.sh                      # Compatibility wrapper -> scripts/build-firmware.sh
 ├── setup-nvme-and-flash.sh             # Initial NVMe prep & eMMC bootloader flash
 ├── upgrade-nvme-router.sh              # Backups, live .itb/apk updates, SPI-NAND SSH upgrades
 ├── verify-ntp.py                       # Upstream NTS/NTP server verifier
@@ -247,8 +259,7 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 ├── config/
 │   ├── diffconfig-25.12.6              # Minimal reproducible OpenWrt .config seed
 │   ├── full-25.12.6.config             # Full resolved .config reference
-│   ├── kernel-6.12-nvme-perf.patch     # Exact git diff for target/linux/mediatek/filogic/config-6.12
-│   └── kernel-6.12-nvme-perf.fragment  # Kernel performance + built-in NVMe fragment
+│   └── kernel-nvme-perf.fragment       # Kernel performance, hardening & built-in NVMe fragment
 ├── configs/                            # Canonical mirror of OpenWrt files/ overlay (secret-free)
 │   ├── etc/{avahi,chrony,config,crontabs,hotplug.d,init.d,mosquitto,samba,ssh,sysctl.d,uci-defaults,sysupgrade.conf}
 │   ├── root/.ssh/authorized_keys.example

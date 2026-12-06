@@ -23,32 +23,10 @@ Uploads `openwrt-bpi-r3-nvme.itb` + `uEnv.txt` to `/boot/`, verifies SHA-256, co
 Your eMMC bootloader (`BL2` + Frank-W NVMe `U-Boot`) **does not need to be reflashed** when upgrading OpenWrt versions.
 
 ### Step 1 — Compile the New Release on `minipc`
+Use the three-layer builder (`scripts/build-firmware.sh`) which automatically creates a clean disposable worktree, fetches `openwrt-25.12` feeds, merges `config/kernel-nvme-perf.fragment`, combines `configs/` + `/home/shuhaib/.bpi-r3-secrets/`, compiles, packs `openwrt-bpi-r3-nvme.itb`, and audits `releases/latest/`:
 ```bash
-NEW_TAG="v25.12.7"
-NEW_DIR="/home/shuhaib/openwrt-${NEW_TAG#v}"
-
-git -C /home/shuhaib/openwrt fetch --tags
-git -C /home/shuhaib/openwrt worktree add --detach "$NEW_DIR" "$NEW_TAG"
-cd "$NEW_DIR"
-ln -sfn /home/shuhaib/openwrt/dl dl
-ln -sfn /home/shuhaib/openwrt/.ccache .ccache
-./scripts/feeds update -a && ./scripts/feeds install -a
-
-# Re-apply built-in NVMe + zero-power-saving kernel options (check kernel 6.x filename)
-KCFG=$(ls -1 target/linux/mediatek/filogic/config-6.* | sort -V | tail -n 1)
-git apply /home/shuhaib/bpi-r3-nvme-out/config/kernel-6.12-nvme-perf.patch || \
-  cat /home/shuhaib/bpi-r3-nvme-out/config/kernel-6.12-nvme-perf.fragment >> "$KCFG"
-
-# Copy canonical custom files/ & minimal diffconfig seed
-mkdir -p files && cp -a /home/shuhaib/bpi-r3-nvme-out/configs/* files/
-cp /home/shuhaib/bpi-r3-nvme-out/config/diffconfig-25.12.6 .config
-make defconfig
-make download -j8 && make -j$(($(nproc)+1))
-
-# Update openwrt-bpi-r3-nvme.its path to "$NEW_DIR" and pack 6 MiB .itb
-sed -i "s|/home/shuhaib/openwrt-[0-9.]*|${NEW_DIR}|g" /home/shuhaib/bpi-r3-nvme-out/openwrt-bpi-r3-nvme.its
-cp -v bin/targets/mediatek/filogic/openwrt-mediatek-filogic-bananapi_bpi-r3-* /home/shuhaib/bpi-r3-nvme-out/
-mkimage -f /home/shuhaib/bpi-r3-nvme-out/openwrt-bpi-r3-nvme.its /home/shuhaib/bpi-r3-nvme-out/openwrt-bpi-r3-nvme.itb
+cd /home/shuhaib/bpi-r3-nvme-out
+./scripts/build-firmware.sh --tag v25.12.7 --clean-worktree
 ```
 
 ### Step 2 — Deploy Cleanly to BPI-R3 NVMe (No USB Enclosure Needed!)

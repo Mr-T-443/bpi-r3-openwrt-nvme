@@ -79,7 +79,7 @@ No new packages or firmware rebuilds are required (`kmod-rtc-ds1307` natively su
 ## 3. Safe Native-NVMe Factory Reset (`bpi-r3-factory-reset.sh`)
 Because native NVMe boots directly on writable `ext4` (not SquashFS `/rom` + `/overlay`), standard OpenWrt `firstboot` is not applicable. Instead, our image automatically captures pristine snapshots on first boot in `/usr/share/bpi-r3/`:
 * `/usr/share/bpi-r3/pristine-etc-config.tar.gz` — stock freshly-built `/etc/config/*`
-* `/usr/share/bpi-r3/golden-files.tar.gz` — baked `chrony.conf`, `mosquitto.conf`, `mosquitto/passwd`, `https-dns-proxy`, `avahi-daemon.conf`, `sshd_config`, `99-bpi-r3-opt.conf`, `crontabs/root`, `90-dscp-qos.nft`.
+* `/usr/share/bpi-r3/golden-files.tar.gz` — baked `chrony.conf`, `mosquitto.conf`, `mosquitto/passwd`, `adguardhome/adguardhome.yaml`, `avahi-daemon.conf`, `sshd_config`, `99-bpi-r3-opt.conf`, `crontabs/root`, `90-dscp-qos.nft`.
 
 ### Running a Clean Factory Reset
 ```bash

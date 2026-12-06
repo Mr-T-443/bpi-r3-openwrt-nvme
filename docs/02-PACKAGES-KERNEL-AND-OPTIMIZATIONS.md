@@ -1,7 +1,14 @@
 # 02 — Packages, Kernel Modifications & Performance Optimizations
 
-## 1. Kernel Patch (`config/kernel-6.12-nvme-perf.patch`)
-Applied to `target/linux/mediatek/filogic/config-6.12`:
+## 1. Compiler Flags & Kernel Fragment (`config/kernel-nvme-perf.fragment`)
+* **Performance & Hardening Compiler Flags (`config/diffconfig-25.12.6`):**
+  * `CONFIG_TARGET_OPTIMIZATION="-O2 -pipe -mcpu=cortex-a53+crc+crypto"`
+  * `CONFIG_OPENSSL_OPTIMIZE_SPEED=y`, `CONFIG_ZLIB_OPTIMIZE_SPEED=y`
+  * `CONFIG_KERNEL_CC_OPTIMIZE_FOR_PERFORMANCE=y`
+  * `CONFIG_PKG_CC_STACKPROTECTOR_STRONG=y`, `CONFIG_KERNEL_CC_STACKPROTECTOR_STRONG=y`
+  * `CONFIG_PKG_FORTIFY_SOURCE_2=y`, `CONFIG_PKG_RELRO_FULL=y`
+* **Merged into `target/linux/mediatek/filogic/config-6.12` via `scripts/build-firmware.sh`:**
+  * **Hardening & Performance:** `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y`, `CONFIG_INIT_STACK_ALL_ZERO=y`, `CONFIG_HARDENED_USERCOPY=y`, `CONFIG_PANIC_ON_OOPS=y`, `CONFIG_PANIC_TIMEOUT=5`.
 * **Native NVMe Root Boot (Built-In, Zero Initramfs Needed):**
   * `CONFIG_NVME_CORE=y`, `CONFIG_BLK_DEV_NVME=y`, `CONFIG_NVME_HWMON=y`, `# CONFIG_NVME_MULTIPATH is not set`
   * Already built-in on `filogic`: `CONFIG_PCIE_MEDIATEK_GEN3=y`, `CONFIG_EXT4_FS=y`, `CONFIG_I2C_MT65XX=y`, `CONFIG_GPIO_CDEV=y`, `CONFIG_PWM_MEDIATEK=y`.
@@ -36,12 +43,12 @@ Runs automatically on every boot:
 * **RAM & NVMe:** `vm.swappiness=1`, `vm.vfs_cache_pressure=50` (keeps ext4 metadata hot in 2 GB RAM), `vm.dirty_background_ratio=5`, `vm.dirty_ratio=15`, `vm.dirty_writeback_centisecs=1500`, `vm.dirty_expire_centisecs=3000`.
 * **Weekly SSD TRIM (`/etc/crontabs/root`):** Sunday 5:30 AM IST runs `/sbin/fstrim -v /`.
 
-## 5. Lean Package Architecture (394 Packages Total)
-* **Explicitly Stripped:** `dropbear`, `hd-idle` / `luci-app-hd-idle`, `mwan3`, `lm-sensors-detect` (removes Perl), `bluez`, target `python3`, onboard Wi-Fi stack (`wpad`, `mt7915e`/`mt7986-firmware`, `mac80211`, `wifi-scripts`), unused filesystems (`btrfs`, `f2fs`, `ntfs-3g`, `ata-ahci`).
+## 5. Lean Package Architecture (`367` Packages Baked in `releases/latest/`)
+* **Explicitly Stripped:** `dropbear`, `collectd`, `luci-app-statistics`, `rrdtool1`, `librrd1`, `https-dns-proxy`, `luci-app-https-dns-proxy`, `hd-idle` / `luci-app-hd-idle`, `mwan3`, `lm-sensors-detect` (removes Perl), `bluez`, target `python3`, onboard Wi-Fi stack (`wpad*`, `hostapd*`, `mt7915e`/`mt7986-firmware`, `mac80211`, `cfg80211`, `wifi-scripts`, `wireless-regdb`), unused filesystems (`btrfs`, `f2fs`, `ntfs-3g`, `ata-ahci`).
 * **Core Included Suites:**
   * **SSH:** `openssh-server`, `openssh-client`, `openssh-sftp-server`, `openssh-keygen`, `openssh-sftp-avahi-service`, `rsync`, `sshfs` (zero Dropbear).
-  * **DNS & Time:** `dnsmasq-full` (DNSSEC + nftset), `https-dns-proxy` + `luci-app-https-dns-proxy`, `chrony-nts`, `avahi-dbus-daemon`, `avahi-utils`, `kmod-rtc-ds1307`, `kmod-pps-gpio`, `pps-tools`.
+  * **DNS & Time:** `adguardhome` (`1.0.1-r1`, `golang1.27`), `dnsmasq-full` (DNSSEC + nftset), `chrony-nts`, `avahi-dbus-daemon`, `avahi-utils`, `kmod-rtc-ds1307`, `kmod-pps-gpio`, `pps-tools`.
   * **MQTT IoT:** `mosquitto-ssl` (WebSockets `libwebsockets`, `mosquitto_passwd`, `mosquitto_ctrl`, dynamic security), `mosquitto-client-ssl`.
   * **VPN & QoS:** `wireguard-tools`, `kmod-wireguard`, `luci-proto-wireguard`, `qrencode`, `pbr`, `luci-app-pbr`, `sqm-scripts`, `luci-app-sqm`, `kmod-sched-cake`, `kmod-tcp-bbr`, `irqbalance`, `kmod-crypto-hw-safexcel`.
   * **Hardware & Storage:** `gpiod-tools`, `i2c-tools`, `kmod-spi-dev`, `kmod-w1*`, `kmod-hwmon-pwmfan`, `lm-sensors`, `sysfsutils`, `picocom`, `ser2net`, `nvme-cli`, `smartmontools`, `fstrim`, `parted`, `gdisk`, `e2fsprogs`, `dosfstools`, `fio`, `ethtool`, `pciutils`, `usbutils`.
-  * **Services & Admin:** `luci`, `luci-app-statistics` (`collectd`), `nlbwmon`, `samba4-server`, `wsdd2`, `aria2`, `ttyd`, `cloudflared`, `ddns-scripts-cloudflare`, `htop`, `tmux`, `nano`, `bash`, `jq`, `tcpdump`, `iperf3`, `mtr-nojson`, `iftop`, `bind-dig`.
+  * **Services & Admin:** `luci`, `nlbwmon`, `luci-app-nlbwmon`, `vnstat2`, `luci-app-vnstat2`, `etherwake`, `luci-app-wol`, `samba4-server`, `wsdd2`, `aria2-openssl`, `ariang`, `ttyd`, `luci-app-ttyd`, `cloudflared`, `ddns-scripts-cloudflare`, `btop`, `htop`, `ncdu`, `tmux`, `nano`, `bash`, `jq`, `tcpdump`, `iperf3`, `mtr-nojson`, `iftop`, `bind-dig`.

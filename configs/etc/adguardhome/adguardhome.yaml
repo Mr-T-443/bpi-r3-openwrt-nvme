@@ -1,9 +1,16 @@
 http:
+  doh:
+    routes:
+      - GET /dns-query
+      - POST /dns-query
+      - GET /dns-query/{ClientID}
+      - POST /dns-query/{ClientID}
+    insecure_enabled: false
   pprof:
     port: 6060
     enabled: false
-  address: "[::]:8080"
-  session_ttl: 720h
+  address: '[::]:8080'
+  session_ttl: 30d
 users: []
 auth_attempts: 5
 block_auth_min: 15
@@ -11,25 +18,29 @@ http_proxy: ""
 language: ""
 theme: auto
 dns:
-  bind_hosts:
-    - "::"
-  port: 53
-  anonymize_client_ip: false
-  ratelimit: 0
-  ratelimit_subnet_len_ipv4: 24
-  ratelimit_subnet_len_ipv6: 56
-  ratelimit_whitelist: []
-  refuse_any: true
-  upstream_dns:
-    - "[/lan/]127.0.0.1:5354"
-    - "[//]127.0.0.1:5354"
-    - h3://cloudflare-dns.com/dns-query
-    - tls://one.one.one.one
-    - https://dns.google/dns-query
-    - tls://dns.google
-    - quic://dns.quad9.net
-    - https://dns.quad9.net/dns-query
+  edns_client_subnet:
+    custom_ip: ""
+    enabled: false
+    use_custom: false
+  pending_requests:
+    enabled: true
+  ipset_file: ""
   upstream_dns_file: ""
+  upstream_mode: parallel
+  bind_hosts:
+    - '::'
+  ratelimit_whitelist: []
+  dns64_prefixes: []
+  private_networks: []
+  trusted_proxies:
+    - 127.0.0.0/8
+    - ::1/128
+  allowed_clients: []
+  blocked_hosts:
+    - version.bind
+    - id.server
+    - hostname.bind
+  bogus_nxdomain: []
   bootstrap_dns:
     - 1.1.1.1
     - 9.9.9.9
@@ -37,52 +48,48 @@ dns:
     - 2606:4700:4700::1111
     - 2620:fe::fe
     - 2001:4860:4860::8888
+  disallowed_clients: []
   fallback_dns:
     - https://unfiltered.adguard-dns.com/dns-query
     - tls://unfiltered.adguard-dns.com
-  upstream_mode: parallel
-  fastest_timeout: 1s
-  allowed_clients: []
-  disallowed_clients: []
-  blocked_hosts:
-    - version.bind
-    - id.server
-    - hostname.bind
-  trusted_proxies:
-    - 127.0.0.0/8
-    - ::1/128
-  cache_enabled: true
-  cache_size: 16777216
-  cache_ttl_min: 60
-  cache_ttl_max: 86400
-  cache_optimistic: true
-  cache_optimistic_answer_ttl: 30s
-  cache_optimistic_max_age: 12h
-  bogus_nxdomain: []
-  aaaa_disabled: false
-  enable_dnssec: true
-  edns_client_subnet:
-    custom_ip: ""
-    enabled: false
-    use_custom: false
-  max_goroutines: 300
-  handle_ddr: true
   ipset: []
-  ipset_file: ""
-  bootstrap_prefer_ipv6: false
-  upstream_timeout: 10s
-  private_networks: []
-  use_private_ptr_resolvers: true
   local_ptr_upstreams:
     - 127.0.0.1:5354
-  use_dns64: false
-  dns64_prefixes: []
-  serve_http3: false
-  use_http3_upstreams: true
-  serve_plain_dns: true
+  upstream_dns:
+    - '[/lan/]127.0.0.1:5354'
+    - '[//]127.0.0.1:5354'
+    - h3://cloudflare-dns.com/dns-query
+    - tls://one.one.one.one
+    - https://dns.google/dns-query
+    - tls://dns.google
+    - quic://dns.quad9.net
+    - https://dns.quad9.net/dns-query
+  cache_optimistic_answer_ttl: 30s
+  cache_optimistic_max_age: 12h
+  fastest_timeout: 1s
+  upstream_timeout: 10s
+  max_goroutines: 300
+  ratelimit_subnet_len_ipv4: 24
+  ratelimit_subnet_len_ipv6: 56
+  cache_ttl_max: 86400
+  cache_ttl_min: 60
+  cache_size: 16777216
+  ratelimit: 0
+  port: 53
+  aaaa_disabled: false
+  anonymize_client_ip: false
+  bootstrap_prefer_ipv6: false
+  cache_enabled: true
+  cache_optimistic: true
+  enable_dnssec: true
+  handle_ddr: true
   hostsfile_enabled: true
-  pending_requests:
-    enabled: true
+  refuse_any: true
+  serve_http3: false
+  serve_plain_dns: true
+  use_dns64: false
+  use_http3_upstreams: true
+  use_private_ptr_resolvers: true
 tls:
   enabled: false
   server_name: ""
@@ -104,15 +111,15 @@ querylog:
     - in-addr.arpa
     - ip6.arpa
     - local
-  interval: 168h
+  interval: 7d
   size_memory: 2000
   enabled: true
-  ignored_enabled: true
   file_enabled: true
+  ignored_enabled: true
 statistics:
   dir_path: ""
   ignored: []
-  interval: 720h
+  interval: 30d
   enabled: true
   ignored_enabled: false
 filters:
@@ -130,26 +137,26 @@ filters:
     id: 3
 whitelist_filters: []
 user_rules:
-  - "||use-application-dns.net^"
-  - "||mask.icloud.com^"
-  - "||mask-h2.icloud.com^"
+  - '||use-application-dns.net^'
+  - '||mask.icloud.com^'
+  - '||mask-h2.icloud.com^'
 dhcp:
-  enabled: false
-  interface_name: ""
-  local_domain_name: lan
   dhcpv4:
     gateway_ip: ""
-    subnet_mask: ""
     range_start: ""
     range_end: ""
-    lease_duration: 86400
-    icmp_timeout_msec: 1000
+    subnet_mask: ""
     options: []
+    icmp_timeout_msec: 1000
+    lease_duration: 86400
   dhcpv6:
     range_start: ""
     lease_duration: 86400
     ra_slaac_only: false
     ra_allow_slaac: false
+  interface_name: ""
+  local_domain_name: lan
+  enabled: false
 filtering:
   blocking_ipv4: ""
   blocking_ipv6: ""
@@ -173,6 +180,7 @@ filtering:
   rewrites: []
   safe_fs_patterns:
     - /srv/data/adguardhome/userfilters/*
+  max_http_size: 256MB
   safebrowsing_cache_size: 1048576
   safesearch_cache_size: 1048576
   parental_cache_size: 1048576
@@ -186,19 +194,19 @@ filtering:
   protection_enabled: true
 clients:
   runtime_sources:
-    whois: true
     arp: true
-    rdns: true
     dhcp: true
     hosts: true
+    rdns: true
+    whois: true
   persistent: []
 log:
-  enabled: true
   file: syslog
+  max_age: 3
   max_backups: 0
   max_size: 100
-  max_age: 3
   compress: false
+  enabled: true
   local_time: true
   verbose: false
 os:

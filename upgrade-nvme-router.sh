@@ -17,8 +17,8 @@ mkdir -p "$BACKUP_DIR"
 
 MODE="${1:-}"
 TARGET="${2:-root@bpir3.lan}"
-ITB_SRC=$(ls -1t "${OUT_DIR}/openwrt-bpi-r3-nvme.itb" "${OUT_DIR}"/openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb 2>/dev/null | head -n 1 || true)
-ROOTFS_SRC=$(ls -1t "${OUT_DIR}"/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz 2>/dev/null | head -n 1 || true)
+ITB_SRC=$(ls -1t "${OUT_DIR}/releases/latest/openwrt-bpi-r3-nvme.itb" "${OUT_DIR}/openwrt-bpi-r3-nvme.itb" "${OUT_DIR}"/openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb 2>/dev/null | head -n 1 || true)
+ROOTFS_SRC=$(ls -1t "${OUT_DIR}/releases/latest/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz" "${OUT_DIR}"/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz 2>/dev/null | head -n 1 || true)
 
 do_backup() {
 	local stamp out

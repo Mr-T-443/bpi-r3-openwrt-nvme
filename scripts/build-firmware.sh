@@ -1,0 +1,430 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Banana Pi BPI-R3 (MT7986A) — Three-Layer Reproducible OpenWrt Firmware Builder
+# ==============================================================================
+# Layer 1: Disposable upstream OpenWrt git worktree (pinned to stable tag, e.g. v25.12.6)
+# Layer 2: Public Git blueprint (/home/shuhaib/bpi-r3-nvme-out: diffconfig, kernel fragment, configs/)
+# Layer 3: Private local secrets overlay (/home/shuhaib/.bpi-r3-secrets, NEVER committed to Git)
+#
+# Usage:
+#   ./scripts/build-firmware.sh                        # Fresh clean build of v25.12.6 with secrets
+#   ./scripts/build-firmware.sh --tag v25.12.7         # Upgrade to a newer stable OpenWrt tag
+#   ./scripts/build-firmware.sh --clean-worktree       # Wipe & recreate fresh worktree from scratch
+#   ./scripts/build-firmware.sh --no-secrets           # Build public/sanitized image (no credentials)
+#   ./scripts/build-firmware.sh --feed-branch pinned   # Use exact feeds.conf.default commits
+#   ./scripts/build-firmware.sh --jobs 4               # Override parallel compile jobs
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+OPENWRT_MIRROR="${OPENWRT_MIRROR:-/home/shuhaib/openwrt}"
+TAG="v25.12.6"
+FEED_BRANCH="auto"
+WORKTREE=""
+SECRETS_DIR="${HOME}/.bpi-r3-secrets"
+USE_SECRETS=1
+CLEAN_WORKTREE=0
+JOBS="$(( $(nproc) + 1 ))"
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--tag)            TAG="$2"; shift 2 ;;
+		--feed-branch)    FEED_BRANCH="$2"; shift 2 ;;
+		--worktree)       WORKTREE="$2"; shift 2 ;;
+		--secrets-dir)    SECRETS_DIR="$2"; shift 2 ;;
+		--no-secrets)     USE_SECRETS=0; shift ;;
+		--clean-worktree) CLEAN_WORKTREE=1; shift ;;
+		--jobs)           JOBS="$2"; shift 2 ;;
+		-h|--help)
+			sed -n '2,18p' "$0"
+			exit 0
+			;;
+		*)
+			echo "ERROR: Unknown option: $1" >&2
+			exit 1
+			;;
+	esac
+done
+
+[[ -n "$WORKTREE" ]] || WORKTREE="/home/shuhaib/openwrt-build-${TAG}"
+
+if [[ "$FEED_BRANCH" == "auto" ]]; then
+	if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\..*$ ]]; then
+		FEED_BRANCH="openwrt-${BASH_REMATCH[1]}"
+	else
+		FEED_BRANCH="pinned"
+	fi
+fi
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+REL_DIR="${REPO_DIR}/releases/${TAG}-${STAMP}"
+SEED_CFG="${REPO_DIR}/config/diffconfig-${TAG#v}"
+[[ -f "$SEED_CFG" ]] || SEED_CFG="${REPO_DIR}/config/diffconfig-25.12.6"
+KFRAG="${REPO_DIR}/config/kernel-nvme-perf.fragment"
+
+echo "=================================================================="
+echo "  Banana Pi BPI-R3 Native NVMe Firmware Builder"
+echo "=================================================================="
+echo "  Target Tag    : ${TAG}"
+echo "  Feed Branch   : ${FEED_BRANCH}"
+echo "  Worktree      : ${WORKTREE}"
+echo "  Seed Config   : ${SEED_CFG}"
+echo "  Kernel Frag   : ${KFRAG}"
+echo "  Secrets Mode  : $([[ $USE_SECRETS -eq 1 ]] && echo "ENABLED (${SECRETS_DIR})" || echo "DISABLED (public)")"
+echo "  Output Dir    : ${REL_DIR}"
+echo "  Jobs          : -j${JOBS}"
+echo "=================================================================="
+
+# ------------------------------------------------------------------------------
+# 1. Layer 1: Prepare clean upstream OpenWrt worktree (sharing dl/ & .ccache)
+# ------------------------------------------------------------------------------
+echo "[1/8] Syncing upstream OpenWrt mirror & preparing worktree (${TAG})..."
+if [[ ! -d "${OPENWRT_MIRROR}/.git" ]]; then
+	echo "ERROR: Upstream OpenWrt mirror not found at ${OPENWRT_MIRROR}" >&2
+	exit 1
+fi
+
+git -C "$OPENWRT_MIRROR" fetch --tags origin
+
+if ! git -C "$OPENWRT_MIRROR" rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+	echo "ERROR: Tag '${TAG}' not found in ${OPENWRT_MIRROR}" >&2
+	exit 1
+fi
+
+if [[ "$CLEAN_WORKTREE" -eq 1 && -d "$WORKTREE" ]]; then
+	echo "  Removing existing worktree ${WORKTREE}..."
+	git -C "$OPENWRT_MIRROR" worktree remove --force "$WORKTREE" 2>/dev/null || rm -rf "$WORKTREE"
+	git -C "$OPENWRT_MIRROR" worktree prune
+fi
+
+if [[ ! -d "$WORKTREE" ]]; then
+	git -C "$OPENWRT_MIRROR" worktree prune
+	git -C "$OPENWRT_MIRROR" worktree add --detach "$WORKTREE" "refs/tags/${TAG}"
+else
+	echo "  Reusing existing worktree ${WORKTREE}; ensuring clean tag checkout..."
+	git -C "$WORKTREE" checkout -- target/linux/mediatek/filogic/ 2>/dev/null || true
+	git -C "$WORKTREE" checkout --detach "refs/tags/${TAG}"
+fi
+
+mkdir -p "${OPENWRT_MIRROR}/dl" "${OPENWRT_MIRROR}/.ccache"
+[[ -L "${WORKTREE}/dl" ]] || { rm -rf "${WORKTREE}/dl"; ln -s "${OPENWRT_MIRROR}/dl" "${WORKTREE}/dl"; }
+[[ -L "${WORKTREE}/.ccache" ]] || { rm -rf "${WORKTREE}/.ccache"; ln -s "${OPENWRT_MIRROR}/.ccache" "${WORKTREE}/.ccache"; }
+
+cd "$WORKTREE"
+
+# ------------------------------------------------------------------------------
+# 2. Configure & update feeds (derive branch tracking cleanly from feeds.conf.default)
+# ------------------------------------------------------------------------------
+echo "[2/8] Configuring & updating OpenWrt feeds (${FEED_BRANCH})..."
+if [[ "$FEED_BRANCH" == "pinned" ]]; then
+	rm -f feeds.conf
+else
+	sed -E "s/\^[0-9a-fA-F]+/;${FEED_BRANCH}/g" feeds.conf.default > feeds.conf
+fi
+
+./scripts/feeds update -a
+./scripts/feeds install -a
+
+AGH_FEED_VER=$(awk -F':=' '/^PKG_VERSION:=/{print $2}' feeds/packages/net/adguardhome/Makefile 2>/dev/null || echo "unknown")
+echo "  Feed adguardhome version: ${AGH_FEED_VER}"
+
+# ------------------------------------------------------------------------------
+# 3. Apply version-agnostic kernel config fragment
+# ------------------------------------------------------------------------------
+echo "[3/8] Applying version-agnostic NVMe & zero-power-save kernel fragment..."
+git checkout -- target/linux/mediatek/filogic/config-* 2>/dev/null || true
+KCFG=$(ls -1 target/linux/mediatek/filogic/config-* | sort -V | tail -n 1)
+echo "  Target kernel config: ${KCFG}"
+
+python3 - "$KCFG" "$KFRAG" << 'PY_EOF'
+import sys, re
+
+kcfg_path, frag_path = sys.argv[1], sys.argv[2]
+lines = open(kcfg_path, 'r', encoding='utf-8').readlines()
+frag_entries = []
+
+for raw in open(frag_path, 'r', encoding='utf-8'):
+    s = raw.strip()
+    if not s or (s.startswith('#') and not s.endswith('is not set')):
+        continue
+    m = re.match(r'^(?:# )?(CONFIG_[A-Za-z0-9_]+)(?:=| is not set)', s)
+    if m:
+        frag_entries.append((m.group(1), s))
+
+frag_map = dict(frag_entries)
+seen = set()
+out = []
+
+for line in lines:
+    m = re.match(r'^(?:# )?(CONFIG_[A-Za-z0-9_]+)(?:=| is not set)', line.strip())
+    if m and m.group(1) in frag_map:
+        key = m.group(1)
+        if key not in seen:
+            out.append(frag_map[key] + '\n')
+            seen.add(key)
+    else:
+        out.append(line)
+
+for key, val in frag_entries:
+    if key not in seen:
+        out.append(val + '\n')
+        seen.add(key)
+
+with open(kcfg_path, 'w', encoding='utf-8') as f:
+    f.writelines(out)
+print(f"  Applied {len(frag_entries)} kernel options cleanly to {kcfg_path}")
+PY_EOF
+
+# ------------------------------------------------------------------------------
+# 4. Assemble Layer 2 (public configs/) + Layer 3 (private ~/.bpi-r3-secrets/)
+# ------------------------------------------------------------------------------
+echo "[4/8] Assembling files/ overlay..."
+rm -rf files
+mkdir -p files
+cp -a "${REPO_DIR}/configs/." files/
+
+find files -name '*.example' -delete
+
+if [[ "$USE_SECRETS" -eq 1 ]]; then
+	if [[ ! -d "$SECRETS_DIR" ]]; then
+		echo "ERROR: Secrets directory not found: ${SECRETS_DIR}" >&2
+		echo "       Run with --no-secrets for a public image, or populate ${SECRETS_DIR}." >&2
+		exit 1
+	fi
+	echo "  Merging private local overlay from ${SECRETS_DIR}..."
+	mkdir -p files/root/.ssh files/etc/ssh files/etc/mosquitto files/etc/samba files/usr/share/bpi-r3
+
+	[[ -f "${SECRETS_DIR}/root/.ssh/authorized_keys" ]] && cp -a "${SECRETS_DIR}/root/.ssh/authorized_keys" files/root/.ssh/authorized_keys
+	for k in ssh_host_ed25519_key ssh_host_ed25519_key.pub ssh_host_rsa_key ssh_host_rsa_key.pub; do
+		[[ -f "${SECRETS_DIR}/etc/ssh/${k}" ]] && cp -a "${SECRETS_DIR}/etc/ssh/${k}" "files/etc/ssh/${k}"
+	done
+	[[ -f "${SECRETS_DIR}/etc/mosquitto/passwd" ]] && cp -a "${SECRETS_DIR}/etc/mosquitto/passwd" files/etc/mosquitto/passwd
+	[[ -f "${SECRETS_DIR}/etc/samba/smbpasswd" ]] && cp -a "${SECRETS_DIR}/etc/samba/smbpasswd" files/etc/samba/smbpasswd
+	[[ -f "${SECRETS_DIR}/etc/samba/secrets.tdb" ]] && cp -a "${SECRETS_DIR}/etc/samba/secrets.tdb" files/etc/samba/secrets.tdb
+	[[ -f "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" ]] && cp -a "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" files/usr/share/bpi-r3/root.shadow.hash
+
+	if [[ -f "${SECRETS_DIR}/etc/adguardhome/users.yaml" ]]; then
+		python3 - "files/etc/adguardhome/adguardhome.yaml" "${SECRETS_DIR}/etc/adguardhome/users.yaml" << 'PY_AGH'
+import sys, re
+yaml_path, users_path = sys.argv[1], sys.argv[2]
+yaml_txt = open(yaml_path, 'r', encoding='utf-8').read()
+users_txt = open(users_path, 'r', encoding='utf-8').read().rstrip('\n') + '\n'
+new_txt, n = re.subn(r'^users:\s*\[\]\s*\n', users_txt, yaml_txt, count=1, flags=re.M)
+if n != 1:
+    sys.exit("ERROR: Failed to inject users.yaml into adguardhome.yaml (missing 'users: []' placeholder)")
+with open(yaml_path, 'w', encoding='utf-8') as f:
+    f.write(new_txt)
+print("  Injected AdGuard Home credentials into files/etc/adguardhome/adguardhome.yaml")
+PY_AGH
+	fi
+fi
+
+mkdir -p files/root/.ssh
+chmod 750 files/root
+chmod 700 files/root/.ssh
+[[ -f files/root/.ssh/authorized_keys ]] && chmod 600 files/root/.ssh/authorized_keys
+chmod 700 files/etc/adguardhome 2>/dev/null || true
+[[ -f files/etc/adguardhome/adguardhome.yaml ]] && chmod 600 files/etc/adguardhome/adguardhome.yaml
+[[ -f files/etc/mosquitto/passwd ]] && chmod 600 files/etc/mosquitto/passwd
+[[ -f files/etc/samba/smbpasswd ]] && chmod 600 files/etc/samba/smbpasswd
+[[ -f files/etc/samba/secrets.tdb ]] && chmod 600 files/etc/samba/secrets.tdb
+[[ -f files/usr/share/bpi-r3/root.shadow.hash ]] && chmod 600 files/usr/share/bpi-r3/root.shadow.hash
+for k in files/etc/ssh/ssh_host_*_key; do [[ -f "$k" ]] && chmod 600 "$k"; done
+for k in files/etc/ssh/ssh_host_*_key.pub; do [[ -f "$k" ]] && chmod 644 "$k"; done
+chmod 755 files/etc/uci-defaults/* files/etc/init.d/* files/etc/hotplug.d/iface/* files/usr/local/bin/*.sh 2>/dev/null || true
+
+# ------------------------------------------------------------------------------
+# 5. Expand minimal seed diffconfig & validate exclusions
+# ------------------------------------------------------------------------------
+echo "[5/8] Expanding seed config & verifying package exclusions..."
+cp -f "$SEED_CFG" .config
+make defconfig
+
+for excl in \
+	CONFIG_TARGET_ROOTFS_INITRAMFS \
+	CONFIG_PACKAGE_dropbear \
+	CONFIG_PACKAGE_dnsmasq \
+	CONFIG_PACKAGE_https-dns-proxy \
+	CONFIG_PACKAGE_luci-app-https-dns-proxy \
+	CONFIG_PACKAGE_collectd \
+	CONFIG_PACKAGE_luci-app-statistics \
+	CONFIG_PACKAGE_rrdtool1 \
+	CONFIG_PACKAGE_librrd1 \
+	CONFIG_PACKAGE_kmod-mt7915e \
+	CONFIG_PACKAGE_kmod-mt7986-firmware \
+	CONFIG_PACKAGE_kmod-mac80211 \
+	CONFIG_PACKAGE_kmod-cfg80211 \
+	CONFIG_PACKAGE_wpad-basic-mbedtls \
+	CONFIG_PACKAGE_hostapd-common \
+	CONFIG_PACKAGE_iw \
+	CONFIG_PACKAGE_wifi-scripts \
+	CONFIG_PACKAGE_wireless-regdb; do
+	sed -i "s/^${excl}=y/# ${excl} is not set/" .config
+done
+make defconfig
+
+for check_excl in CONFIG_PACKAGE_dropbear CONFIG_PACKAGE_collectd CONFIG_PACKAGE_luci-app-statistics CONFIG_PACKAGE_https-dns-proxy CONFIG_PACKAGE_kmod-mt7915e; do
+	if grep -q "^${check_excl}=y" .config; then
+		echo "ERROR: Forbidden package ${check_excl} is still enabled after defconfig!" >&2
+		exit 1
+	fi
+done
+echo "  Config expanded and verified cleanly."
+
+# ------------------------------------------------------------------------------
+# 6. Download sources & compile from scratch
+# ------------------------------------------------------------------------------
+echo "[6/8] Downloading sources (-j8)..."
+make download -j8
+
+echo "[7/8] Compiling OpenWrt ${TAG} (-j${JOBS} with shared 50 GB ccache)..."
+BUILD_START=$(date +%s)
+make -j"${JOBS}"
+BUILD_END=$(date +%s)
+echo "  Compilation finished in $(( (BUILD_END - BUILD_START) / 60 ))m $(( (BUILD_END - BUILD_START) % 60 ))s."
+
+# ------------------------------------------------------------------------------
+# 7. Package lean Native NVMe FIT (.itb) & release bundle
+# ------------------------------------------------------------------------------
+echo "[8/8] Packing Native NVMe FIT (.itb) & generating release artifacts..."
+mkdir -p "$REL_DIR"
+
+LINUX_DIR="${WORKTREE}/build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic"
+KVER_LABEL=$(basename "$KCFG" | sed 's/^config-/Linux-/')
+
+cat > "${REL_DIR}/openwrt-bpi-r3-nvme.its" << ITS_EOF
+/dts-v1/;
+
+/ {
+	description = "ARM64 OpenWrt ${TAG} Stable Native NVMe FIT (Kernel + DTB + Overlays)";
+	#address-cells = <1>;
+
+	images {
+		kernel-1 {
+			description = "ARM64 OpenWrt ${TAG} ${KVER_LABEL}";
+			data = /incbin/("${LINUX_DIR}/bananapi_bpi-r3-kernel.bin");
+			type = "kernel";
+			arch = "arm64";
+			os = "linux";
+			compression = "gzip";
+			load = <0x44000000>;
+			entry = <0x44000000>;
+			hash-1 { algo = "crc32"; };
+			hash-2 { algo = "sha1"; };
+		};
+
+		fdt-1 {
+			description = "ARM64 OpenWrt bananapi_bpi-r3 device tree blob";
+			data = /incbin/("${LINUX_DIR}/image-mt7986a-bananapi-bpi-r3.dtb");
+			type = "flat_dt";
+			load = <0x43f00000>;
+			arch = "arm64";
+			compression = "none";
+			hash-1 { algo = "crc32"; };
+			hash-2 { algo = "sha1"; };
+		};
+
+		fdt-mt7986a-bananapi-bpi-r3-emmc {
+			description = "ARM64 OpenWrt bananapi_bpi-r3 overlay emmc";
+			data = /incbin/("${LINUX_DIR}/image-mt7986a-bananapi-bpi-r3-emmc.dtbo");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash-1 { algo = "crc32"; };
+			hash-2 { algo = "sha1"; };
+		};
+
+		fdt-mt7986a-bananapi-bpi-r3-nand {
+			description = "ARM64 OpenWrt bananapi_bpi-r3 overlay nand";
+			data = /incbin/("${LINUX_DIR}/image-mt7986a-bananapi-bpi-r3-nand.dtbo");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash-1 { algo = "crc32"; };
+			hash-2 { algo = "sha1"; };
+		};
+
+		fdt-mt7986a-bananapi-bpi-r3-nor {
+			description = "ARM64 OpenWrt bananapi_bpi-r3 overlay nor";
+			data = /incbin/("${LINUX_DIR}/image-mt7986a-bananapi-bpi-r3-nor.dtbo");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash-1 { algo = "crc32"; };
+			hash-2 { algo = "sha1"; };
+		};
+
+		fdt-mt7986a-bananapi-bpi-r3-sd {
+			description = "ARM64 OpenWrt bananapi_bpi-r3 overlay sd";
+			data = /incbin/("${LINUX_DIR}/image-mt7986a-bananapi-bpi-r3-sd.dtbo");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash-1 { algo = "crc32"; };
+			hash-2 { algo = "sha1"; };
+		};
+	};
+
+	configurations {
+		default = "config-mt7986a-bananapi-bpi-r3";
+		config-mt7986a-bananapi-bpi-r3 {
+			description = "OpenWrt ${TAG} bananapi_bpi-r3 (Native NVMe)";
+			kernel = "kernel-1";
+			fdt = "fdt-1";
+		};
+		mt7986a-bananapi-bpi-r3-emmc {
+			description = "OpenWrt bananapi_bpi-r3 overlay emmc";
+			fdt = "fdt-mt7986a-bananapi-bpi-r3-emmc";
+		};
+		mt7986a-bananapi-bpi-r3-nand {
+			description = "OpenWrt bananapi_bpi-r3 overlay nand";
+			fdt = "fdt-mt7986a-bananapi-bpi-r3-nand";
+		};
+		mt7986a-bananapi-bpi-r3-nor {
+			description = "OpenWrt bananapi_bpi-r3 overlay nor";
+			fdt = "fdt-mt7986a-bananapi-bpi-r3-nor";
+		};
+		mt7986a-bananapi-bpi-r3-sd {
+			description = "OpenWrt bananapi_bpi-r3 overlay sd";
+			fdt = "fdt-mt7986a-bananapi-bpi-r3-sd";
+		};
+	};
+};
+ITS_EOF
+
+mkimage -f "${REL_DIR}/openwrt-bpi-r3-nvme.its" "${REL_DIR}/openwrt-bpi-r3-nvme.itb"
+
+cp -a bin/targets/mediatek/filogic/openwrt-mediatek-filogic-bananapi_bpi-r3-* "${REL_DIR}/"
+cp -a "${REPO_DIR}/uEnv.txt" "${REL_DIR}/uEnv.txt"
+cp -a .config "${REL_DIR}/full.config"
+cp -a "$KCFG" "${REL_DIR}/kernel.config"
+./scripts/diffconfig.sh > "${REL_DIR}/diffconfig.actual"
+
+{
+	echo "built_at=$(date -Iseconds)"
+	echo "openwrt_tag=${TAG}"
+	echo "openwrt_commit=$(git rev-parse HEAD)"
+	echo "feed_branch=${FEED_BRANCH}"
+	for fd in feeds/packages feeds/luci feeds/routing feeds/telephony feeds/video; do
+		[[ -d "${fd}/.git" ]] && echo "${fd}=$(git -C "$fd" rev-parse HEAD) ($(git -C "$fd" log -1 --format=%s))"
+	done
+} > "${REL_DIR}/build-provenance.txt"
+
+(cd "$REL_DIR" && sha256sum openwrt-bpi-r3-nvme.itb openwrt-mediatek-filogic-bananapi_bpi-r3-* uEnv.txt > SHA256SUMS)
+ln -sfn "$REL_DIR" "${REPO_DIR}/releases/latest"
+
+cp -f .config "${REPO_DIR}/config/full-${TAG#v}.config"
+
+AUDIT_FLAG="--expect-secrets"
+[[ "$USE_SECRETS" -eq 0 ]] && AUDIT_FLAG="--expect-no-secrets"
+"${REPO_DIR}/scripts/audit-image.sh" "$REL_DIR" "$AUDIT_FLAG"
+
+echo ""
+echo "=== CCACHE STATS ==="
+CCACHE_DIR="${OPENWRT_MIRROR}/.ccache" ccache -s | grep -E "Hits:|Misses:|Cache size" || true
+echo ""
+echo "=== BUILD COMPLETE: ${REL_DIR} ==="
+echo "Latest symlink: ${REPO_DIR}/releases/latest"
+ls -lh "${REL_DIR}/openwrt-bpi-r3-nvme.itb" "${REL_DIR}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"

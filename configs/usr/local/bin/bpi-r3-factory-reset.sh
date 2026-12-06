@@ -1,7 +1,7 @@
 #!/bin/sh
 # Banana Pi BPI-R3 — Safe Native-NVMe Factory Reset Utility
-# Restores a clean, fully optimized, SSH-accessible baseline (PPPoE untouched).
-# Preserves /root/.ssh/authorized_keys & /etc/config/ubootenv by default so you are never locked out.
+# Restores a clean, fully optimized, pre-authenticated baseline (PPPoE untouched).
+# Preserves /etc/config/ubootenv, SSH keys, root password, AdGuard Home, Samba4, and Mosquitto auth.
 # Usage:
 #   bpi-r3-factory-reset.sh [--keep-wg] [--yes]
 
@@ -22,10 +22,10 @@ GOLDEN="/usr/share/bpi-r3/golden-files.tar.gz"
 [ -f "$SNAP" ] || { echo "ERROR: Missing factory snapshot $SNAP"; exit 1; }
 
 if [ "$AUTO_YES" -ne 1 ]; then
-	echo "This will reset all /etc/config/* settings back to your clean optimized BPI-R3 25.12.6 baseline:"
-	echo "  - Preserves: /root/.ssh/authorized_keys, /etc/config/ubootenv, /etc/mosquitto/passwd"
-	echo "  - Restores : OpenSSH, Mosquitto (TCP+WS+Auth), Chrony NTS, 3-provider DoH+dnsmasq, Performance/QoS"
-	echo "  - Leaves   : WAN on default DHCP (PPPoE untouched)"
+	echo "This will reset all /etc/config/* settings back to your clean optimized BPI-R3 baseline:"
+	echo "  - Preserves: /etc/config/ubootenv, SSH keys/host keys, root password, Samba4/MQTT/AdGuard Home auth"
+	echo "  - Restores : OpenSSH, AdGuard Home 1.0.1 (DoH3/DoT/DoQ) + dnsmasq-full:5354, Samba4, Aria2, Mosquitto, Chrony NTS, Performance/QoS"
+	echo "  - Leaves   : WAN on default DHCP (PPPoE untouched) and /srv user data untouched"
 	printf "Type RESET to continue: "
 	read -r ans
 	[ "$ans" = "RESET" ] || { echo "Aborted."; exit 1; }
@@ -45,8 +45,8 @@ rm -f /etc/config/network /etc/config/system
 /bin/config_generate
 
 if [ -f "$GOLDEN" ]; then
-	echo "Restoring baked golden service configs..."
-	tar -xzf "$GOLDEN" -C /
+	echo "Restoring baked golden service configs & credentials..."
+	tar -xzpf "$GOLDEN" -C /
 fi
 
 if [ "$KEEP_WG" -eq 1 ] && [ -f /tmp/wg.save ]; then
@@ -58,5 +58,5 @@ echo "Applying clean BPI-R3 NVMe baseline optimizations..."
 /usr/local/bin/bpi-r3-apply-baseline.sh
 
 sync
-echo "Factory reset complete! Rebooting into clean optimized OpenWrt 25.12.6..."
+echo "Factory reset complete! Rebooting into clean optimized OpenWrt..."
 (sleep 1; reboot) >/dev/null 2>&1 &

@@ -1,0 +1,42 @@
+# Banana Pi BPI-R3 — Version-Agnostic Kernel Config Fragment
+# Applied idempotently by scripts/build-firmware.sh to target/linux/mediatek/filogic/config-*
+# Guarantees native NVMe boot (no initramfs), HWMON temps, zero CPU/PCIe/USB power-saving,
+# -O2 kernel performance optimization, and unattended crash-recovery & memory hardening.
+
+# Compiler Optimization: -O2 performance (explicitly override -Os)
+CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y
+# CONFIG_CC_OPTIMIZE_FOR_SIZE is not set
+
+# Memory Hardening & Unattended Fault Recovery
+CONFIG_INIT_STACK_ALL_ZERO=y
+# CONFIG_INIT_STACK_NONE is not set
+CONFIG_HARDENED_USERCOPY=y
+CONFIG_PANIC_ON_OOPS=y
+CONFIG_PANIC_TIMEOUT=5
+
+# CPUFreq: lock to performance governor only (strip powersave/ondemand/conservative/schedutil)
+CONFIG_CPU_FREQ=y
+CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
+# CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE is not set
+CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
+# CONFIG_CPU_FREQ_GOV_CONSERVATIVE is not set
+# CONFIG_CPU_FREQ_GOV_ONDEMAND is not set
+# CONFIG_CPU_FREQ_GOV_POWERSAVE is not set
+# CONFIG_CPU_FREQ_GOV_SCHEDUTIL is not set
+CONFIG_CPU_FREQ_STAT=y
+
+# PCIe ASPM: performance policy (disable L0s/L1 link sleep for NVMe latency)
+CONFIG_PCIEASPM=y
+# CONFIG_PCIEASPM_DEFAULT is not set
+CONFIG_PCIEASPM_PERFORMANCE=y
+# CONFIG_PCIEASPM_POWERSAVE is not set
+# CONFIG_PCIEASPM_POWER_SUPERSAVE is not set
+
+# USB: disable global autosuspend
+CONFIG_USB_AUTOSUSPEND_DELAY=-1
+
+# NVMe: built directly into kernel image for root=/dev/nvme0n1p2 without initramfs
+CONFIG_NVME_CORE=y
+CONFIG_BLK_DEV_NVME=y
+CONFIG_NVME_HWMON=y
+# CONFIG_NVME_MULTIPATH is not set
