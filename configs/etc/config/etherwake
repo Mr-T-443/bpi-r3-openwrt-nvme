@@ -1,0 +1,5 @@
+config etherwake 'setup'
+	option pathes '/usr/bin/etherwake /usr/bin/ether-wake'
+	option sudo 'off'
+	option interface 'br-lan'
+	option broadcast 'on'

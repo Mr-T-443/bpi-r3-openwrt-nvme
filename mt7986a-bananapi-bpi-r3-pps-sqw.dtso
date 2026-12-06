@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * Device Tree Overlay: PPS-GPIO input for DS1307 / DS3231 1Hz SQW pin on Banana Pi BPI-R3
+ *
+ * SAFETY: The DS1307 SQW/OUT pin is open-drain. Pull it up to 3.3V (26-pin header Pin 1)
+ * via a 4.7k-10k resistor ONLY. NEVER pull SQW up to 5V!
+ *
+ * Default GPIO line below uses MT7986 GPIO 22 (verify free line on your running board with
+ * `gpioinfo` before wiring, then adjust `<&pio 22 ...>` if you pick a different header pin).
+ *
+ * Compile on minipc:
+ *   dtc -@ -I dts -O dtb -o mt7986a-bananapi-bpi-r3-pps-sqw.dtbo mt7986a-bananapi-bpi-r3-pps-sqw.dtso
+ *
+ * Test once loaded:
+ *   ppstest /dev/pps0
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "bananapi,bpi-r3", "mediatek,mt7986a";
+
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			pps_sqw: pps-gpio {
+				compatible = "pps-gpio";
+				gpios = <&pio 22 0>; /* GPIO_ACTIVE_HIGH = 0; change 22 to match your chosen 26-pin GPIO */
+				assert-rising-edge;
+				status = "okay";
+			};
+		};
+	};
+};

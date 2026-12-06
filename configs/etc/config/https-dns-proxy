@@ -1,0 +1,46 @@
+# Banana Pi BPI-R3 — Multi-Provider Redundant DoH (Cloudflare + Google + Quad9)
+# All 3 upstreams validate DNSSEC over TLS; dnsmasq-full forwards with --all-servers
+# & --proxy-dnssec for zero failover stall and sub-ms LAN caching.
+
+config main 'config'
+	option canary_domains_icloud '1'
+	option canary_domains_mozilla '1'
+	option dnsmasq_config_update '*'
+	option force_dns '1'
+	option notrack_dns '1'
+	list force_dns_port '53'
+	list force_dns_port '853'
+	list force_dns_src_interface 'lan'
+	option procd_trigger_wan6 '1'
+	option heartbeat_domain 'heartbeat.mossdef.org'
+	option heartbeat_sleep_timeout '10'
+	option heartbeat_wait_timeout '10'
+	option user 'nobody'
+	option group 'nogroup'
+	option listen_addr '127.0.0.1'
+	option force_ip_family 'auto'
+	option tcp_client_limit '64'
+	option polling_interval '60'
+	option max_idle_time '118'
+	option conn_loss_time '10'
+
+# Upstream 1: Cloudflare Anycast DoH (DNSSEC-validating, lowest latency in India)
+config https-dns-proxy
+	option bootstrap_dns '1.1.1.1,1.0.0.1,2606:4700:4700::1111,2606:4700:4700::1001'
+	option resolver_url 'https://cloudflare-dns.com/dns-query'
+	option listen_port '5053'
+	option dscp_codepoint '46'
+
+# Upstream 2: Google Public DoH (DNSSEC-validating, independent anycast network)
+config https-dns-proxy
+	option bootstrap_dns '8.8.8.8,8.8.4.4,2001:4860:4860::8888,2001:4860:4860::8844'
+	option resolver_url 'https://dns.google/dns-query'
+	option listen_port '5054'
+	option dscp_codepoint '46'
+
+# Upstream 3: Quad9 Anycast DoH (DNSSEC-validating + threat blocking, 3rd independent network)
+config https-dns-proxy
+	option bootstrap_dns '9.9.9.9,149.112.112.112,2620:fe::fe,2620:fe::9'
+	option resolver_url 'https://dns.quad9.net/dns-query'
+	option listen_port '5055'
+	option dscp_codepoint '46'

@@ -1,0 +1,51 @@
+#!/bin/sh /etc/rc.common
+# Disable ALL runtime power-saving & optimize NVMe/NIC I/O on Banana Pi BPI-R3
+# Guarantees deterministic low latency for FPS gaming, VoIP, MQTT, DNS, WireGuard, and NVMe.
+
+START=12
+STOP=90
+
+start() {
+	# 1. Force CPU performance governor if cpufreq is exposed
+	for gov in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+		[ -w "$gov" ] && echo "performance" > "$gov" 2>/dev/null || true
+	done
+
+	# 2. Force PCIe ASPM policy to performance (no L0s/L1 link sleep)
+	if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
+		echo "performance" > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
+	fi
+
+	# 3. Disable runtime PM suspend across PCIe, NVMe, USB, and network devices
+	for ctl in /sys/bus/pci/devices/*/power/control \
+	           /sys/bus/usb/devices/*/power/control \
+	           /sys/class/nvme/nvme*/device/power/control \
+	           /sys/class/net/*/device/power/control; do
+		[ -w "$ctl" ] && echo "on" > "$ctl" 2>/dev/null || true
+	done
+
+	# 4. Optimize NVMe block queue for low-latency SSD I/O (WD Blue SN550)
+	for q in /sys/block/nvme*/queue; do
+		[ -d "$q" ] || continue
+		[ -w "$q/scheduler" ] && echo "none" > "$q/scheduler" 2>/dev/null || true
+		[ -w "$q/add_random" ] && echo "0" > "$q/add_random" 2>/dev/null || true
+		[ -w "$q/rq_affinity" ] && echo "2" > "$q/rq_affinity" 2>/dev/null || true
+		[ -w "$q/read_ahead_kb" ] && echo "256" > "$q/read_ahead_kb" 2>/dev/null || true
+		[ -w "$q/nr_requests" ] && echo "256" > "$q/nr_requests" 2>/dev/null || true
+	done
+
+	# 5. Disable Energy-Efficient Ethernet (EEE) on all switch/SFP/WAN ports
+	if command -v ethtool >/dev/null 2>&1; then
+		for iface in eth0 wan lan1 lan2 lan3 lan4 sfp1 sfp2; do
+			[ -d "/sys/class/net/${iface}" ] || continue
+			ethtool --set-eee "$iface" eee off 2>/dev/null || true
+		done
+	fi
+
+	# 6. Disable USB autosuspend globally
+	if [ -w /sys/module/usbcore/parameters/autosuspend ]; then
+		echo "-1" > /sys/module/usbcore/parameters/autosuspend 2>/dev/null || true
+	fi
+
+	logger -t bpi-r3-perf "Performance profile applied (CPU/PCIe/USB/NVMe PM off, NVMe queue=none, Ethernet EEE=off)"
+}

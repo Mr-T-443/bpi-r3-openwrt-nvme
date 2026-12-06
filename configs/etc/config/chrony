@@ -1,0 +1,10 @@
+# Minimal UCI chrony config — primary NTS/fallback sources live in /etc/chrony/chrony.conf
+config dhcp_ntp_server 'dhcp_ntp_server'
+	option disabled '1'
+
+config allow 'allow'
+	option interface 'lan'
+
+config nts 'nts'
+	option rtccheck '1'
+	option systemcerts '1'

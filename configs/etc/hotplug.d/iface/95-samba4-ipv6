@@ -1,0 +1,8 @@
+#!/bin/sh
+# Reload Samba4 when LAN or WAN6 updates IPv6 addresses so smbd binds all dynamic/ULA IPv6 prefixes
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || exit 0
+case "$INTERFACE" in
+	lan|wan6)
+		/etc/init.d/samba4 running && /etc/init.d/samba4 reload >/dev/null 2>&1 || true
+		;;
+esac

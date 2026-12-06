@@ -1,0 +1,25 @@
+# Compiled firmware binaries, bootloaders & archives (reproducible via rebuild-all.sh)
+*.itb
+*.itb.bak
+*.bin
+*.fip
+*.img
+*.img.gz
+*.tar.gz
+*.dtbo
+*.bak
+archive*/
+stock-emmc-backup/
+
+# Live router config backups & secrets — NEVER commit!
+router-backups/
+configs/etc/mosquitto/passwd
+configs/root/.ssh/authorized_keys
+**/smbpasswd
+**/secrets.tdb
+*.key
+*.pem
+*.crt
+*.pub
+.DS_Store
+__pycache__/

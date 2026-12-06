@@ -1,0 +1,65 @@
+[global]
+	netbios name = |NAME|
+	interfaces = lo |INTERFACES|
+	server string = |DESCRIPTION|
+	unix charset = |CHARSET|
+	workgroup = |WORKGROUP|
+
+	# Bind strictly to LAN (IPv4 + IPv6) — never expose SMB to WAN
+	bind interfaces only = yes
+	smb ports = 445
+	disable netbios = yes
+
+	# Modern SMB2/SMB3 only with multi-channel support for multi-core / 2.5GbE SFP
+	server min protocol = SMB2_02
+	server max protocol = SMB3
+	server multi channel support = yes
+
+	# Strict user authentication (no guest fallback, no root)
+	security = user
+	map to guest = Never
+	invalid users = root
+	passdb backend = smbpasswd
+
+	# Max LAN throughput on ARMv8 Cortex-A53 (client may still negotiate encryption)
+	smb encrypt = default
+	server signing = default
+
+	# Network & kernel TCP auto-tuning (pairs with 16 MiB sysctl buffers)
+	socket options = IPTOS_LOWDELAY TCP_NODELAY SO_KEEPALIVE
+	deadtime = 15
+	max open files = 16384
+
+	# High-performance async I/O (pairs with VFS io_uring), zero-copy splice/sendfile & RAM caching
+	aio read size = 1
+	aio write size = 1
+	min receivefile size = 16384
+	use sendfile = yes
+	getwd cache = yes
+	stat cache = yes
+
+	# Safe simultaneous multi-client locking (preserves data integrity — NO fake oplocks)
+	strict locking = auto
+	oplocks = yes
+	level2 oplocks = yes
+	kernel oplocks = no
+	fake oplocks = no
+	strict sync = no
+	sync always = no
+
+	# Consistent shared group ownership for NAS + Aria2 seamless R/W
+	force group = +nas
+
+	# Disable unused printer/spooler subsystems & core dumps
+	enable core files = no
+	load printers = No
+	printcap name = /dev/null
+	disable spoolss = yes
+	printing = bsd
+
+	# Match lowercase hostname in Avahi mDNS (_smb._tcp)
+	mdns name = mdns
+
+	# Hide OS clutter files cleanly
+	veto files = /Thumbs.db/.DS_Store/._.DS_Store/.apdisk/
+	delete veto files = yes

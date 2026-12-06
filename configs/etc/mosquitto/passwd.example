@@ -1,0 +1,3 @@
+# Generate your salted PBKDF2-SHA512 Mosquitto credentials file locally (never commit real passwords):
+#   mosquitto_passwd -b -c /etc/mosquitto/passwd <username> '<password>'
+#   chown mosquitto:mosquitto /etc/mosquitto/passwd && chmod 600 /etc/mosquitto/passwd

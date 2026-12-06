@@ -1,0 +1,9 @@
+# OpenWrt 25.12.6 Stable — Native NVMe Boot Config (Zero Power-Saving / Max Performance)
+# Place alongside openwrt-bpi-r3.itb on NVMe partition 1 (FAT32, label BPI-BOOT)
+
+fit=openwrt-bpi-r3.itb
+root=/dev/nvme0n1p2 rootfstype=ext4 rootwait rw
+bootopts=console=ttyS0,115200n1 pci=pcie_bus_perf pcie_aspm=performance nvme_core.default_ps_max_latency_us=0 usbcore.autosuspend=-1 fstools_overlay_name=nvme_native_no_overlay
+
+# Override Frank-W default conf names to match OpenWrt FIT image configurations
+setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set bootconf "#config-mt7986a-bananapi-bpi-r3#mt7986a-bananapi-bpi-r3-emmc#mt7986a-bananapi-bpi-r3-nand"; else env set bootconf "#config-mt7986a-bananapi-bpi-r3#mt7986a-bananapi-bpi-r3-emmc#mt7986a-bananapi-bpi-r3-nor"; fi

@@ -1,0 +1,45 @@
+# Dual-Stack (IPv4 + IPv6) DSCP QoS Classifier for SQM CAKE diffserv4
+# Loaded automatically by firewall4 from /usr/share/nftables.d/ruleset-post/
+# Order: reset -> Bulk (CS1) -> Gaming/Interactive (CS4) -> Voice/VoIP/WhatsApp/DNS/NTP (EF)
+
+table inet dscp_qos {
+	chain postrouting {
+		type filter hook postrouting priority mangle; policy accept;
+
+		# Only classify WAN-bound or WAN-originating internet traffic
+		oifname != "pppoe-wan" iifname != "pppoe-wan" return
+
+		# 1. Reset ISP DSCP marks to CS0 (Best Effort)
+		ip dscp set cs0
+		ip6 dscp set cs0
+
+		# 2. TIN 4 (Bulk - CS1): Heavy Downloads (> 50 MB flows, Aria2, BitTorrent, Steam bulk)
+		tcp dport { 21, 80, 443, 6881-6999, 51413 } ct bytes > 50000000 ip dscp set cs1
+		tcp dport { 21, 80, 443, 6881-6999, 51413 } ct bytes > 50000000 ip6 dscp set cs1
+		tcp sport { 21, 80, 443, 6881-6999, 51413 } ct bytes > 50000000 ip dscp set cs1
+		tcp sport { 21, 80, 443, 6881-6999, 51413 } ct bytes > 50000000 ip6 dscp set cs1
+		udp dport { 443, 6881-6999, 51413 } ct bytes > 50000000 ip dscp set cs1
+		udp dport { 443, 6881-6999, 51413 } ct bytes > 50000000 ip6 dscp set cs1
+		udp sport { 443, 6881-6999, 51413 } ct bytes > 50000000 ip dscp set cs1
+		udp sport { 443, 6881-6999, 51413 } ct bytes > 50000000 ip6 dscp set cs1
+
+		# 3. TIN 2 (Video/Interactive - CS4): FPS Gaming & Discord Voice
+		udp dport { 3074, 7000-9000, 27000-27100, 50000-50100 } ct bytes < 50000000 ip dscp set cs4
+		udp dport { 3074, 7000-9000, 27000-27100, 50000-50100 } ct bytes < 50000000 ip6 dscp set cs4
+		udp sport { 3074, 7000-9000, 27000-27100, 50000-50100 } ct bytes < 50000000 ip dscp set cs4
+		udp sport { 3074, 7000-9000, 27000-27100, 50000-50100 } ct bytes < 50000000 ip6 dscp set cs4
+		# Catch-all for small FPS/realtime UDP packets (< 400 bytes, excluding HTTP/QUIC & P2P)
+		udp dport != { 80, 443, 6881-6999, 51413 } udp sport != { 80, 443, 6881-6999, 51413 } meta length < 400 ct bytes < 50000000 ip dscp set cs4
+		udp dport != { 80, 443, 6881-6999, 51413 } udp sport != { 80, 443, 6881-6999, 51413 } meta length < 400 ct bytes < 50000000 ip6 dscp set cs4
+
+		# 4. TIN 1 (Voice - EF): VoIP, Wi-Fi Calling (IPsec 500/4500), WhatsApp Calls, DNS, NTP
+		udp dport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip dscp set ef
+		udp dport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip6 dscp set ef
+		udp sport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip dscp set ef
+		udp sport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip6 dscp set ef
+		tcp dport { 53, 853, 4460, 5060-5061, 5222, 5223 } ip dscp set ef
+		tcp dport { 53, 853, 4460, 5060-5061, 5222, 5223 } ip6 dscp set ef
+		meta l4proto { icmp, ipv6-icmp } ip dscp set ef
+		meta l4proto { icmp, ipv6-icmp } ip6 dscp set ef
+	}
+}

@@ -1,0 +1,3 @@
+config owrt owrt
+	option use_uci 0
+	option write_pid 1

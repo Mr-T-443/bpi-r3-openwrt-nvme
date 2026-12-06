@@ -1,0 +1,31 @@
+# OpenSSH Server Configuration — Banana Pi BPI-R3 (Full OpenSSH, No Dropbear)
+Port 22
+AddressFamily any
+ListenAddress 0.0.0.0
+ListenAddress ::
+
+# Host keys persisted on NVMe
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+
+# Authentication (minipc Ed25519 key pre-installed in /root/.ssh/authorized_keys)
+PermitRootLogin yes
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+PasswordAuthentication yes
+PermitEmptyPasswords no
+KbdInteractiveAuthentication no
+MaxAuthTries 4
+
+# Performance & reliability
+UseDNS no
+TCPKeepAlive yes
+ClientAliveInterval 60
+ClientAliveCountMax 3
+Compression no
+AllowTcpForwarding yes
+AllowAgentForwarding yes
+X11Forwarding no
+
+# Full SFTP subsystem (WinSCP, VS Code Remote-SSH, FileZilla, sshfs)
+Subsystem sftp /usr/lib/sftp-server
