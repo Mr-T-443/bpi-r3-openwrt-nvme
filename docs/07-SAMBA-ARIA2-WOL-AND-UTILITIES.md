@@ -16,18 +16,19 @@
   * **Multi-Client Integrity:** `strict locking = auto`, `oplocks = yes`, `level2 oplocks = yes`, **`fake oplocks = no`** (never risks file corruption during simultaneous writes).
   * **Shared Permissions:** Group `nas` (`GID 1000`) owns `/srv/share` (`root:nas`, `2775`) and `/srv/downloads` (`aria2:nas`, `2775`) with `force group = +nas` and `valid users = @nas`, so Samba users and `aria2c` read/write seamlessly without using `root`.
 
-### Creating Your Samba User & Password (Run Manually on `bpir3`)
-No Samba credentials are pre-created in the firmware or repository. SSH into `bpir3` and create your user (replace `myuser` with your desired username):
+### Managing Samba User Credentials (Run Manually on `bpir3`)
+No Samba passwords are stored in this repository. Both shares allow members of the shared `nas` group (`GID 1000`, which includes `aria2` and `root` so Aria2 downloads and Samba R/W work seamlessly):
 ```bash
 ssh root@bpir3.lan
-# 1. Create a no-login Linux user in the 'nas' group (GID 1000)
+# Option A: Enable Samba access for 'root' (already in 'nas' group)
+smbpasswd -a root
+smbpasswd -e root
+
+# Option B: Or add a dedicated no-login NAS user
 echo 'myuser:x:1001:1000:NAS User:/srv/share:/bin/false' >> /etc/passwd
 sed -i 's/^\(nas:[^:]*:[^:]*:[^[:space:]]\+\)$/\1,myuser/' /etc/group
-
-# 2. Assign your Samba password interactively (never stored in plaintext)
 smbpasswd -a myuser
 
-# 3. Reload Samba4
 /etc/init.d/samba4 reload
 ```
 

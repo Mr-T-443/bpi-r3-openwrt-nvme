@@ -5,7 +5,7 @@ Self-contained, reproducible custom OpenWrt **v25.12.6 Stable** (`Linux 6.12`, `
 * **Zero power-saving throttling** (CPU performance governor, PCIe ASPM performance, NVMe APST off, USB autosuspend off, Ethernet EEE off, NVMe `none` scheduler)
 * **Full OpenSSH (`server`, `client`, `sftp-server`)** — zero Dropbear
 * **High-performance Samba4 NAS** (`io_uring` + `sendfile` + `splice`, dual-stack IPv4/IPv6 on `br-lan`, `wsdd2` + Avahi `_smb._tcp`, Windows & Linux client automation scripts)
-* **3-upstream DoH + `dnsmasq-full`** (Cloudflare + Google + Quad9 with `allservers`, `10,000`-entry cache, DNSSEC `AD` pass-through)
+* **AdGuard Home `1.0.1` + `dnsmasq-full` (`:5354`)** (DoH3/DoH/DoT/DoQ parallel upstreams across Cloudflare, Google & Quad9; 570k+ ad/tracker rules; optimistic caching; per-client logs; Web UI on `:8080`)
 * **Chrony NTS Time Server** + optional DS1307/DS3231 RTC + outage-aware Monday reboot
 * **IoT-optimized Mosquitto** (dual-stack TCP `1883` + WebSockets `9001` + strict auth + NVMe persistence)
 * **WireGuard VPN (Server & Client) + PBR**, **Aria2 + AriaNg**, **Wake-on-LAN (`etherwake` + `luci-app-wol`)**, **`vnstat2`**, **`nlbwmon`**, **`btop`**, and **`ncdu`**

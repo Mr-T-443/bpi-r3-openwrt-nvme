@@ -2,7 +2,7 @@
 # Banana Pi BPI-R3 — Reusable Clean Baseline Configuration Script
 # Executed automatically on first boot AND during bpi-r3-factory-reset.sh.
 # IMPORTANT: Leaves network.wan / PPPoE completely untouched (default DHCP).
-# IMPORTANT: Does NOT create Samba credentials — user creates them manually.
+# IMPORTANT: Does NOT create Samba or AdGuard Home Web UI credentials — user sets them manually.
 
 set -e
 
@@ -28,25 +28,33 @@ uci set network.globals.packet_steering='1'
 uci set network.lan.ip6assign='60'
 uci commit network
 
-# 3. High-Performance DNS (dnsmasq-full) + 3-Upstream DoH Failover + Local DNS/IPv6 RA
+LAN4=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
+[ -z "$LAN4" ] && LAN4='192.168.1.1'
+LAN6=$(echo "$ULA" | sed 's|::/.*|::1|')
+
+# 3. DHCP + Local Registry (dnsmasq-full on port 5354; AdGuard Home owns port 53; Avahi owns mDNS 5353)
+uci set dhcp.@dnsmasq[0].port='5354'
 uci set dhcp.@dnsmasq[0].domain='lan'
 uci set dhcp.@dnsmasq[0].local='/lan/'
 uci set dhcp.@dnsmasq[0].expandhosts='1'
 uci set dhcp.@dnsmasq[0].localise_queries='1'
 uci set dhcp.@dnsmasq[0].rebind_protection='1'
 uci set dhcp.@dnsmasq[0].rebind_localhost='1'
-uci set dhcp.@dnsmasq[0].cachesize='10000'
-uci set dhcp.@dnsmasq[0].min_cache_ttl='60'
-uci set dhcp.@dnsmasq[0].max_cache_ttl='86400'
-uci set dhcp.@dnsmasq[0].nonegcache='0'
-uci set dhcp.@dnsmasq[0].dnsforwardmax='500'
-uci set dhcp.@dnsmasq[0].ednspacket_max='1232'
-uci set dhcp.@dnsmasq[0].allservers='1'
-uci set dhcp.@dnsmasq[0].proxydnssec='1'
+uci set dhcp.@dnsmasq[0].cachesize='1000'
 uci set dhcp.@dnsmasq[0].noresolv='1'
+uci set dhcp.@dnsmasq[0].allservers='0'
+uci set dhcp.@dnsmasq[0].proxydnssec='0'
+uci -q delete dhcp.@dnsmasq[0].server || true
+uci -q delete dhcp.@dnsmasq[0].doh_server || true
+uci -q delete dhcp.@dnsmasq[0].doh_backup_server || true
+uci -q delete dhcp.@dnsmasq[0].doh_backup_noresolv || true
 
+# Explicitly advertise router IPv4 (Option 6) + NTP (Option 42) + IPv6 ULA DNS (RDNSS/DHCPv6)
 uci -q delete dhcp.lan.dhcp_option || true
+uci add_list dhcp.lan.dhcp_option="6,${LAN4}"
 uci add_list dhcp.lan.dhcp_option='42,0.0.0.0'
+uci -q delete dhcp.lan.dns || true
+uci add_list dhcp.lan.dns="${LAN6}"
 uci set dhcp.lan.ra='server'
 uci set dhcp.lan.dhcpv6='server'
 uci set dhcp.lan.ra_default='1'
@@ -56,10 +64,7 @@ uci add_list dhcp.lan.ra_flags='managed-config'
 uci add_list dhcp.lan.ra_flags='other-config'
 uci commit dhcp
 
-# Local static hosts (IPv4 + IPv6 ULA) for non-mDNS IoT nodes
-LAN4=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
-[ -z "$LAN4" ] && LAN4='192.168.1.1'
-LAN6=$(echo "$ULA" | sed 's|::/.*|::1|')
+# Local static hosts (IPv4 + IPv6 ULA) for non-mDNS IoT nodes & AdGuard Home hostsfile
 cat > /etc/hosts << EOF
 127.0.0.1 localhost
 ::1 localhost ip6-localhost ip6-loopback
@@ -67,17 +72,29 @@ ${LAN4} bpir3 bpir3.lan bpir3.local
 ${LAN6} bpir3 bpir3.lan bpir3.local
 EOF
 
+# Ensure local router resolver uses AdGuard Home on loopback port 53
+rm -f /etc/resolv.conf
+cat > /etc/resolv.conf << 'EOF'
+search lan
+nameserver 127.0.0.1
+nameserver ::1
+EOF
+
 # 4. Shared 'nas' group (GID 1000) & NVMe /srv directory tree (survives rootfs upgrades)
 if ! grep -q '^nas:' /etc/group; then
-	echo 'nas:x:1000:aria2' >> /etc/group
-elif ! grep -q '^nas:.*aria2' /etc/group; then
-	sed -i 's/^\(nas:[^:]*:[^:]*:\)$/\1aria2/; s/^\(nas:[^:]*:[^:]*:[^[:space:]]\+\)$/\1,aria2/' /etc/group
+	echo 'nas:x:1000:aria2,root' >> /etc/group
+else
+	for u in aria2 root; do
+		if ! grep -qE "^nas:[^:]*:[^:]*:(.*,)?${u}(,|$)" /etc/group; then
+			sed -i "s/^\(nas:[^:]*:[^:]*:\)$/\1${u}/; s/^\(nas:[^:]*:[^:]*:[^[:space:]]\+\)$/\1,${u}/" /etc/group
+		fi
+	done
 fi
 
-mkdir -p /srv/share /srv/downloads /srv/data/aria2 /srv/data/vnstat /srv/data/nlbwmon \
-         /etc/chrony/nts /etc/mosquitto/data /etc/wireguard/peers /boot /root/.ssh /usr/share/bpi-r3
+mkdir -p /srv/share /srv/downloads /srv/data/aria2 /srv/data/vnstat /srv/data/nlbwmon /srv/data/adguardhome \
+         /etc/adguardhome /etc/chrony/nts /etc/mosquitto/data /etc/wireguard/peers /boot /root/.ssh /usr/share/bpi-r3
 chmod 750 /root
-chmod 700 /root/.ssh /etc/wireguard /etc/wireguard/peers
+chmod 700 /root/.ssh /etc/wireguard /etc/wireguard/peers /etc/adguardhome /srv/data/adguardhome
 [ -f /root/.ssh/authorized_keys ] && chmod 600 /root/.ssh/authorized_keys
 
 chown root:nas /srv/share
@@ -88,6 +105,9 @@ fi
 chmod 2775 /srv/downloads
 chmod 755 /srv/data/aria2 /srv/data/vnstat /srv/data/nlbwmon
 
+if grep -q '^adguardhome:' /etc/passwd; then
+	chown -R adguardhome:adguardhome /etc/adguardhome /srv/data/adguardhome
+fi
 if grep -q '^chrony:' /etc/passwd; then
 	chown -R chrony:chrony /etc/chrony/nts
 	touch /etc/chrony/drift
@@ -139,9 +159,29 @@ if ! uci show fstab 2>/dev/null | grep -q "target='/boot'"; then
 fi
 uci commit fstab
 
-# 7. Keep HW flow offloading OFF so SQM CAKE shapes accurately when enabled
+# 7. Firewall: Keep HW flow offloading OFF for SQM CAKE + enforce LAN DNS through AdGuard Home
 uci set firewall.@defaults[0].flow_offloading='0'
 uci set firewall.@defaults[0].flow_offloading_hw='0'
+
+# Transparently intercept rogue LAN port 53 (IPv4 + IPv6) -> AdGuard Home (:53)
+uci set firewall.adguard_dns_intercept=redirect
+uci set firewall.adguard_dns_intercept.name='Intercept-LAN-DNS-to-AdGuardHome'
+uci set firewall.adguard_dns_intercept.src='lan'
+uci set firewall.adguard_dns_intercept.proto='tcp udp'
+uci set firewall.adguard_dns_intercept.src_dport='53'
+uci set firewall.adguard_dns_intercept.dest_port='53'
+uci set firewall.adguard_dns_intercept.target='DNAT'
+uci set firewall.adguard_dns_intercept.family='any'
+uci set firewall.adguard_dns_intercept.reflection='0'
+
+# Block LAN clients from bypassing AdGuard Home via external DoT/DoQ (port 853)
+uci set firewall.block_lan_ext_dot=rule
+uci set firewall.block_lan_ext_dot.name='Block-LAN-External-DoT-DoQ'
+uci set firewall.block_lan_ext_dot.src='lan'
+uci set firewall.block_lan_ext_dot.dest='wan'
+uci set firewall.block_lan_ext_dot.proto='tcp udp'
+uci set firewall.block_lan_ext_dot.dest_port='853'
+uci set firewall.block_lan_ext_dot.target='REJECT'
 uci commit firewall
 
 # 8. Ensure LuCI ubus JSON-RPC endpoint is always active on uhttpd after any factory reset
@@ -151,7 +191,7 @@ if [ -f /etc/config/uhttpd ]; then
 fi
 
 # 9. Disable unused/conflicting services; keep PBR & ser2net off until user explicitly needs them
-for svc in sysntpd ubihealthd pbr ser2net; do
+for svc in sysntpd ubihealthd pbr ser2net https-dns-proxy; do
 	/etc/init.d/${svc} disable 2>/dev/null || true
 	/etc/init.d/${svc} stop 2>/dev/null || true
 done
@@ -161,7 +201,7 @@ if [ -f /etc/config/pbr ]; then
 fi
 
 # 10. Enable lean high-performance core services
-for svc in ds1307-rtc bpi-r3-perf chronyd https-dns-proxy irqbalance avahi-daemon mosquitto samba4 wsdd2 aria2 vnstat nlbwmon sshd cron; do
+for svc in ds1307-rtc bpi-r3-perf chronyd adguardhome dnsmasq irqbalance avahi-daemon mosquitto samba4 wsdd2 aria2 vnstat nlbwmon sshd cron; do
 	/etc/init.d/${svc} enable 2>/dev/null || true
 done
 uci set irqbalance.irqbalance.enabled='1'

@@ -15,10 +15,9 @@
 	server max protocol = SMB3
 	server multi channel support = yes
 
-	# Strict user authentication (no guest fallback, no root)
+	# Strict user authentication (no guest fallback)
 	security = user
 	map to guest = Never
-	invalid users = root
 	passdb backend = smbpasswd
 
 	# Max LAN throughput on ARMv8 Cortex-A53 (client may still negotiate encryption)

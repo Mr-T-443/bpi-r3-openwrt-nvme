@@ -16,7 +16,7 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 3. **Zero Power-Saving / Zero Throttling:** Disable CPU frequency down-scaling, PCIe ASPM sleep, NVMe APST sleep, USB autosuspend, and Ethernet EEE across kernel config, kernel boot arguments, and runtime boot scripts for deterministic low latency (FPS gaming, VoIP, MQTT, DNS, NAS).
 4. **Full OpenSSH (Zero Dropbear):** Replace Dropbear completely with `openssh-server`, `openssh-client`, `openssh-sftp-server`, `openssh-keygen`, `rsync`, and `sshfs`.
 5. **High-Reliability Local Infrastructure:**
-   * **DNS/DoH:** `dnsmasq-full` (`10,000`-entry cache, `allservers`, `proxydnssec`) backed by 3 independent anycast DoH proxies (`Cloudflare`, `Google`, `Quad9`).
+   * **DNS/Filtering:** `adguardhome` `1.0.1` on port `53` (parallel Cloudflare DoH3/DoT + Google DoH/DoT + Quad9 DoQ/DoH, 570k+ curated ad/tracker rules, `16 MiB` optimistic cache, DNSSEC `AD`, per-client query log, Web UI `:8080`, persistent `/srv/data/adguardhome`) paired with `dnsmasq-full` on port `5354` (DHCPv4 Option 6/42, IPv6 RDNSS/RA/DHCPv6, local `.lan` & PTR). `https-dns-proxy` removed.
    * **Time:** `chrony-nts` (36 verified NTS + 15 India/Asia fallback servers, dual-stack LAN NTP, outage holdover, optional DS1307/DS3231 RTC, outage-aware Monday reboot).
    * **IoT Broker:** `mosquitto-ssl` (TCP `1883` + WebSockets `9001`, strict authentication, NVMe persistence).
    * **NAS & Downloads:** High-performance `samba4-server` (`io_uring` + `sendfile` + `splice`, dual-stack IPv4/IPv6, `wsdd2` + Avahi `_smb._tcp`) + `aria2c` + `ariang` Web UI + Windows/Linux client automation scripts.
@@ -68,11 +68,11 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 | **OpenWrt `25.12.6` (`Linux 6.12.112`)** | Yes | Yes | Yes | **Verified** — `r33311-981c978eff`, `456.9G` `/` + `/boot` |
 | **Kernel Patch (Built-In NVMe + Zero Power-Save)** | Yes | Yes | Yes | **Verified** — `pcie_aspm=[performance]`, `usbcore.autosuspend=-1`, NVMe queue `[none]`, EEE off |
 | **Full OpenSSH `10.6_p1` + SFTP (No Dropbear)** | Yes | Yes | Yes | **Verified** — Ed25519 SSH + `sftp` live tested; Dropbear absent |
-| **DNS (`dnsmasq-full`) + 3-Provider DoH** | Yes | Yes | Yes | **Verified** — `5053` CF / `5054` Google / `5055` Quad9 answering; DNSSEC `ad` + `SERVFAIL`; `0 ms` cache hit; `bpir3`/`bpir3.lan`/`bpir3.local` IPv4+IPv6 |
+| **AdGuard Home `1.0.1` (Port 53, DoH3/DoT/DoQ) + `dnsmasq-full:5354`** | Yes | Yes | Pending rebuild* | **Verified (post-reboot)** — 570,111 rules active, `doubleclick.net`→`0.0.0.0`/`::` (`0.24 ms`), DNSSEC `ad`+`SERVFAIL`, dual-stack IPv4+IPv6, DHCP Opt 6+RDNSS, `fw4` port 53 intercept & 853 block, Web UI `:8080` auth enabled, `https-dns-proxy` purged |
 | **Chrony NTS + Outage-Aware Monday Reboot** | Yes | Yes | Yes | **Verified** — Stratum 4 (`time.cloudflare.com`, RMS `6.75 ms`); `bpi-r3-safe-reboot.sh --check` passed |
 | **MQTT (`mosquitto-ssl`, TCP 1883 + WS 9001 + Auth)** | Yes | Config + `.example` | Yes | **Verified** — anon blocked, bidirectional QoS 1 TCP↔WS passed, NVMe persistence survived restart, WAN blocked |
-| **Safe Native-NVMe Factory Reset** | Yes | Yes | Yes* | **Verified** — full wipe/reset executed live; `uhttpd` `-u /ubus` fix + `chmod 750 /root` applied live & synced to repo (*needs next rebuild to bake into `.tar.gz`) |
-| **Samba4 High-Performance NAS (`io_uring`, IPv4+IPv6)** | Yes | Yes | Pending rebuild* | **Verified** — `testparm -s` clean, TCP `445` reachable on IPv4 & IPv6 ULA, Avahi `_smb._tcp` + `wsdd2` active, WAN blocked, **0 creds created** |
+| **Safe Native-NVMe Factory Reset** | Yes | Yes | Yes* | **Verified** — full wipe/reset executed live; `uhttpd` `-u /ubus` fix + `chmod 750 /root` + AGH/Samba4 golden snapshot updated live & synced to repo |
+| **Samba4 High-Performance NAS (`io_uring`, IPv4+IPv6)** | Yes | Yes | Pending rebuild* | **Verified** — `testparm -s` clean, TCP `445` reachable on IPv4 & IPv6 ULA, Avahi `_smb._tcp` + `wsdd2` active, WAN blocked, `root` enabled in `nas` group & authenticated |
 | **Aria2 + AriaNg Web UI (`/srv/downloads`)** | Yes | Yes | Pending rebuild* | **Verified** — `aria2c` `1.37.0` RPC `6800` + `http://bpir3.lan/ariang/` HTTP 200 OK, WAN blocked |
 | **Wake-on-LAN (`etherwake`, `luci-app-wol`, `bpi-r3-wol.sh`)** | Yes | Yes | Pending rebuild* | **Verified** — installed & `bpi-r3-wol.sh list` detects LAN hosts; magic packet wake test pending target PC |
 | **NVMe Monitoring (`vnstat2`, `nlbwmon`, `btop`, `ncdu`)** | Yes | Yes | Pending rebuild* | **Verified** — `vnstatd` & `nlbwmon` writing to `/srv/data/{vnstat,nlbwmon}` |
@@ -81,7 +81,7 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 | **BSNL FTTH PPPoE + SQM CAKE `diffserv4`** | Ready | Yes | Yes | **Intentionally untouched** — `wan` stays `dhcp`; `table inet dscp_qos` loaded; awaiting user cutover |
 | **DS1307 / DS3231 Hardware RTC + 1 Hz PPS** | Driver/init ready | Yes | Yes | **Unverified on hardware** — no RTC physically attached yet (scripts safely skip); DS3231 upgrade documented |
 
-> **Important Note on `*Pending rebuild`:** On 2026-12-06 16:46 IST, the `v25.12.6` firmware image (`373` packages) was compiled and deployed to `bpir3`. Subsequently, `7` additional packages (`etherwake`, `luci-app-wol`, `ariang`, `vnstat2`, `luci-app-vnstat2`, `ncdu`, `btop` + 8 library deps = `388` installed packages) and the Samba4/Aria2/WoL/vnStat2/`uhttpd` configs were installed live on `bpir3` AND synchronized into `/home/shuhaib/openwrt-25.12.6/{.config,files/}` and `/home/shuhaib/bpi-r3-nvme-out/{config/,configs/}`. Both the **live router** and **Git source configs** are 100% in sync; running `./rebuild-all.sh` on `minipc` will regenerate `rootfs.tar.gz` with all `388` packages baked in.
+> **Important Note on `*Pending rebuild`:** On 2026-12-06 16:46 IST, the initial `v25.12.6` firmware image (`373` packages) was compiled and deployed to `bpir3`. Subsequently, `adguardhome` (`1.0.1-r1`), `etherwake`, `luci-app-wol`, `ariang`, `vnstat2`, `luci-app-vnstat2`, `ncdu`, and `btop` were installed live (and `https-dns-proxy` + `luci-app-https-dns-proxy` purged, leaving `387` installed packages), with all configs synchronized into `/home/shuhaib/openwrt-25.12.6/{.config,files/}` and `/home/shuhaib/bpi-r3-nvme-out/{config/,configs/}`. Both the **live router** and **Git source configs** are 100% in sync; running `./rebuild-all.sh` on `minipc` will regenerate `rootfs.tar.gz` with all `387` packages baked in. Total live RAM footprint with AdGuard Home + 570k rules + all services running: **`~258 MiB` used / `~1,723 MiB` available** out of `2,036 MiB`.
 
 ---
 
@@ -141,14 +141,15 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 * **Firewall (`firewall4`):** `flow_offloading=0` and `flow_offloading_hw=0` (required for accurate SQM CAKE shaping). `input_wan` drops all external access to SMB (`445`), Aria2 RPC (`6800`), MQTT (`1883`/`9001`), SSH (`22`), and LuCI (`80`).
 * **DSCP QoS (`/usr/share/nftables.d/ruleset-post/90-dscp-qos.nft`):** Loaded into `table inet dscp_qos` (`postrouting` mangle hook on `pppoe-wan`), classifying Bulk (>50 MB) → `CS1`, FPS Gaming/Interactive → `CS4`, Voice/VoIP/WhatsApp/DNS/NTP/ICMP → `EF`.
 
-### 6.2 DNS & 3-Provider DoH (`docs/03`)
-* **`/etc/config/https-dns-proxy`:** 3 loopback HTTP/2 DoH instances marked with **DSCP 46 (EF)** and `notrack_dns=1`:
-  * `127.0.0.1:5053` → Cloudflare (`https://cloudflare-dns.com/dns-query`)
-  * `127.0.0.1:5054` → Google (`https://dns.google/dns-query`)
-  * `127.0.0.1:5055` → Quad9 (`https://dns.quad9.net/dns-query`)
-  * Global tuning: `force_dns=1` (intercepts LAN port 53, rejects external 853), `tcp_client_limit=64`, `polling_interval=60`, `max_idle_time=118`, `conn_loss_time=10`, `procd_trigger_wan6=1`.
-* **`dnsmasq-full`:** `cachesize=10000`, `min_cache_ttl=60`, `max_cache_ttl=86400`, `nonegcache=0`, `dnsforwardmax=500`, `ednspacket_max=1232`, `allservers=1` (zero failover stall across the 3 upstreams), `proxydnssec=1` (forwards upstream DNSSEC `AD` flag without cold-boot clock deadlock).
-* **Local Names:** `/etc/hosts` + `avahi-daemon` (with `deny-interfaces=pppoe-wan,wan,br-wan`) resolve `bpir3`, `bpir3.lan`, and `bpir3.local` to both IPv4 & IPv6 ULA.
+### 6.2 DNS, AdGuard Home `1.0.1` & Encrypted DoH3/DoT/DoQ (`docs/03`)
+* **AdGuard Home (`:53` DNS, `:8080` Web UI, `/srv/data/adguardhome` NVMe `work_dir`):**
+  * Parallel encrypted outbound upstreams: Cloudflare (`h3://cloudflare-dns.com/dns-query`, `tls://one.one.one.one`), Google (`https://dns.google/dns-query`, `tls://dns.google`), Quad9 (`quic://dns.quad9.net`, `https://dns.quad9.net/dns-query`), fallback AdGuard Unfiltered (`https://`, `tls://`).
+  * Local/PTR routing: `[/lan/]127.0.0.1:5354`, `[//]127.0.0.1:5354`, `local_ptr_upstreams: ["127.0.0.1:5354"]`.
+  * Caching & filtering: `16 MiB` RAM cache + `cache_optimistic: true` (`60s–86400s`), `enable_dnssec: true`, `AdGuard DNS filter` + `HaGeZi Multi PRO` + `HaGeZi TIF Mini` (`570,111` active rules) + Firefox/iCloud canary rules.
+  * Web UI authentication enabled locally on `bpir3` (Git config keeps `users: []`).
+* **`dnsmasq-full` (`:5354`, avoiding Avahi mDNS `:5353`):** `noresolv=1`, zero upstream servers (loop-free), explicit DHCP Option `6,192.168.1.1`, Option `42,0.0.0.0`, and IPv6 RDNSS `fd85:1a88:fe8e::1`.
+* **Firewall & QoS Enforcement:** `fw4` DNAT-redirects rogue LAN IPv4/IPv6 port `53` → `:53`, rejects outbound LAN→WAN port `853` (TCP/UDP), blocks WAN `:53`/`:8080`; `90-dscp-qos.nft` marks outbound `tcp/udp 53, 853` as **EF**.
+* **Pre-AdGuard-Home Rollback Snapshot (local on `minipc`, gitignored):** `/home/shuhaib/bpi-r3-nvme-out/router-backups/latest-pre-adguardhome/` (`restore-pre-adguardhome.sh`).
 
 ### 6.3 Chrony NTS, Optional Hardware RTC & Scheduled Maintenance (`docs/03`, `docs/05`)
 * **`/etc/chrony/chrony.conf`:** 36 verified NTS + 15 India/Asia fallback servers (zero leap-smearing), NVMe `driftfile` & `ntsdumpdir`, `local stratum 8` outage holdover, `clientloglimit 100000`, `rtcsync`.
@@ -217,10 +218,10 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 8. **Harmless Boot Messages:** `irqbalance` logs `Cannot change IRQ 131-134 affinity: Operation not permitted` for MT7986 non-migratable SoC IRQs (normal).
 
 ### Pending Tasks
-1. **User — Set Router `root` Password:** `ssh root@192.168.1.1 passwd` (needed for LuCI web login and SSH password fallback).
-2. **User — Create Samba User & Password:** Add user to `nas` group (`GID 1000`) + `smbpasswd -a <user>` (exact commands in `docs/07`), then test `Mount-BpiR3-Samba.ps1` (Windows) and `mount-bpir3-samba.sh` (Linux).
-3. **User — Configure BSNL FTTH PPPoE & SQM CAKE:** Configure `network.wan` / `wan6` at cutover (or run `bpi-r3-bsnl-sqm.sh`).
-4. **Optional — Refresh Local `rootfs.tar.gz` Archive:** Run `./rebuild-all.sh` next time a fresh installable image is needed so the 7 post-deployment `apk` packages (`etherwake`, `luci-app-wol`, `ariang`, `vnstat2`, `luci-app-vnstat2`, `ncdu`, `btop`) and latest Samba/Aria2/uhttpd configs are baked into the offline tarball.
+1. **User — Configure BSNL FTTH PPPoE & SQM CAKE:** Configure `network.wan` / `wan6` at cutover (or run `bpi-r3-bsnl-sqm.sh`).
+2. **User — Run Samba Client Scripts on Windows & Linux Devices:** Test `client-scripts/windows/Mount-BpiR3-Samba.ps1` and `client-scripts/linux/mount-bpir3-samba.sh` using your Samba credentials.
+3. **Optional — Inbound Encrypted DNS (AGH `Protocols → Encrypted DNS`):** If you want Android Private DNS / iOS / browsers to connect to `bpir3` over DoT/DoQ/DoH, provision a Let's Encrypt cert via `acme.sh` + Cloudflare DNS-01 and upload/mount it into `/etc/adguardhome/`.
+4. **Optional — Refresh Local `rootfs.tar.gz` Archive:** Run `./rebuild-all.sh` next time a fresh offline installable tarball is needed so `adguardhome` + the 7 post-deployment `apk` packages and latest configs are baked in.
 5. **Optional — WireGuard & Aria2 RPC Token:** Initialize WireGuard via `bpi-r3-wg.sh` and set an `aria2` RPC secret token if untrusted devices join the LAN.
 6. **Future Hardware — DS3231 RTC:** Wire directly to 3.3V I2C0 and apply the 2-line `sed` switch in `docs/05`.
 

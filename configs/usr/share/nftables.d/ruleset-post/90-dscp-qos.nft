@@ -32,11 +32,11 @@ table inet dscp_qos {
 		udp dport != { 80, 443, 6881-6999, 51413 } udp sport != { 80, 443, 6881-6999, 51413 } meta length < 400 ct bytes < 50000000 ip dscp set cs4
 		udp dport != { 80, 443, 6881-6999, 51413 } udp sport != { 80, 443, 6881-6999, 51413 } meta length < 400 ct bytes < 50000000 ip6 dscp set cs4
 
-		# 4. TIN 1 (Voice - EF): VoIP, Wi-Fi Calling (IPsec 500/4500), WhatsApp Calls, DNS, NTP
-		udp dport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip dscp set ef
-		udp dport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip6 dscp set ef
-		udp sport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip dscp set ef
-		udp sport { 53, 123, 500, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip6 dscp set ef
+		# 4. TIN 1 (Voice - EF): VoIP, Wi-Fi Calling (IPsec 500/4500), WhatsApp Calls, DNS/DoT/DoQ, NTP
+		udp dport { 53, 123, 500, 853, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip dscp set ef
+		udp dport { 53, 123, 500, 853, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip6 dscp set ef
+		udp sport { 53, 123, 500, 853, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip dscp set ef
+		udp sport { 53, 123, 500, 853, 3478-3481, 4244, 4500, 5060-5061, 5222, 5242, 5349 } ip6 dscp set ef
 		tcp dport { 53, 853, 4460, 5060-5061, 5222, 5223 } ip dscp set ef
 		tcp dport { 53, 853, 4460, 5060-5061, 5222, 5223 } ip6 dscp set ef
 		meta l4proto { icmp, ipv6-icmp } ip dscp set ef

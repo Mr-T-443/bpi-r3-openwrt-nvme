@@ -1,40 +1,54 @@
-# 03 — DNS, DNS-over-HTTPS (DoH) & Chrony NTS Time Server
+# 03 — AdGuard Home (DoH / DoT / DoQ), `dnsmasq-full` & Chrony NTS Time Server
 
-## 1. High-Availability DNS + DoH Architecture
-LAN clients query **`dnsmasq-full`** (`192.168.1.1:53` and `fdXX:...::1:53`), which caches answers in RAM (`10,000` entries) and forwards cache misses over loopback (`127.0.0.1`) to **3 independent anycast `https-dns-proxy` DoH instances**:
+## 1. High-Performance Dual-Stack DNS Architecture (`AdGuard Home 1.0.1` + `dnsmasq-full`)
 
-| Local Port | Provider | DoH Endpoint | Dual-Stack Bootstrap DNS | DSCP Mark |
-|---|---|---|---|---|
-| `127.0.0.1:5053` | **Cloudflare** | `https://cloudflare-dns.com/dns-query` | `1.1.1.1, 1.0.0.1, 2606:4700:4700::1111, ::1001` | `46` (EF) |
-| `127.0.0.1:5054` | **Google** | `https://dns.google/dns-query` | `8.8.8.8, 8.8.4.4, 2001:4860:4860::8888, ::8844` | `46` (EF) |
-| `127.0.0.1:5055` | **Quad9** | `https://dns.quad9.net/dns-query` | `9.9.9.9, 149.112.112.112, 2620:fe::fe, ::9` | `46` (EF) |
+LAN and WireGuard clients query **AdGuard Home** on port **`53`** (IPv4 `192.168.1.1` & IPv6 ULA `fd85:1a88:fe8e::1`). AdGuard Home handles ad/tracker blocking (`570,000+` curated rules), optimistic caching, per-client logs/stats, and encrypted upstream resolution over **DoH (HTTP/3 & HTTP/2)**, **DoT**, and **DoQ**. **`dnsmasq-full`** runs on port **`5354`** strictly for DHCPv4, DHCPv6/RA, `/etc/hosts`, and local `.lan` / PTR resolution (avoiding Avahi mDNS on UDP `5353`).
 
-### Key Optimizations & Failover Guarantees
-* **Zero Failover Stall (`allservers='1'`):** `dnsmasq-full` queries all 3 local HTTP/2 multiplexed DoH proxies in parallel on cache misses and immediately returns the fastest answer. If Cloudflare, Google, or Quad9 has a regional outage, LAN clients experience **0 ms failover delay**.
-* **DNSSEC Without Cold-Boot Clock Deadlock (`proxydnssec='1'`):** All 3 DoH upstreams validate DNSSEC over TLS 1.3 and return `SERVFAIL` on forged signatures, while `dnsmasq-full` passes the `AD` (Authenticated Data) flag to clients. Because local RRSIG timestamp checks are deferred until the user opts in (after wiring the DS1307 RTC), cold boots without an RTC never deadlock NTP hostname resolution.
-  * *Optional local validation once DS1307 RTC is wired:* `uci set dhcp.@dnsmasq[0].dnssec='1' && uci commit dhcp && /etc/init.d/dnsmasq restart`.
-* **Accurate, Fast Caching:**
-  * `cachesize='10000'` (~1 MB RAM, 10x OpenWrt default).
-  * `min_cache_ttl='60'` (eliminates repetitive 5–30 s CDN thrashing without breaking failover like extreme 3600 s floors do).
-  * `max_cache_ttl='86400'`, `nonegcache='0'`, `dnsforwardmax='500'`, `ednspacket_max='1232'`.
-* **Zero Conntrack Overhead & QoS Priority:** `https-dns-proxy` injects `nftables` `notrack` rules for loopback ports `5053–5055` (`notrack_dns='1'`), marks outbound DoH packets with **DSCP 46 (EF)** so SQM CAKE prioritizes DNS during saturated downloads, keeps TLS/HTTP2 sockets warm (`max_idle_time='118'`), and detects dead upstream sockets in `10s` (`conn_loss_time='10'`).
-* **Transparent LAN Enforcement (`force_dns='1'`):** Redirects rogue LAN UDP/TCP port 53 requests to `dnsmasq-full` and blocks external DoT (853) so IoT devices cannot bypass router DNS.
-* **Local Hostname Resolution:** `bpir3`, `bpir3.lan`, and `bpir3.local` all resolve via both `dnsmasq` (`/etc/hosts`) and `avahi-daemon` (mDNS, `br-wan`/`pppoe-wan` denied) to both IPv4 (`192.168.1.1`) and permanent RFC 4193 IPv6 ULA (`fdXX:...::1`).
+### Outbound Encrypted Upstreams (Configured in AGH Sidebar → `DNS`)
+All public queries leave the BPI-R3 encrypted in **`parallel`** mode (**0 ms failover stall**):
+
+| Provider | Configured Encrypted Endpoints | Protocol |
+|---|---|---|
+| **Cloudflare** | `h3://cloudflare-dns.com/dns-query`, `tls://one.one.one.one` | DoH3 (HTTP/3) + DoT |
+| **Google** | `https://dns.google/dns-query`, `tls://dns.google` | DoH + DoT |
+| **Quad9** | `quic://dns.quad9.net`, `https://dns.quad9.net/dns-query` | DoQ + DoH |
+| **Fallback** | `https://unfiltered.adguard-dns.com/dns-query`, `tls://unfiltered.adguard-dns.com` | DoH + DoT |
+
+* **Dual-Stack Bootstrap DNS:** `1.1.1.1`, `9.9.9.9`, `8.8.8.8`, `2606:4700:4700::1111`, `2620:fe::fe`, `2001:4860:4860::8888`.
+* **Local & Reverse DNS (`dnsmasq-full:5354`):** `[/lan/]127.0.0.1:5354`, `[//]127.0.0.1:5354`, and `local_ptr_upstreams: ["127.0.0.1:5354"]` (`use_private_ptr_resolvers: true`) so `bpir3.lan` resolves locally and AdGuard Home shows LAN device names instead of raw IPs.
+* **No DNS Loops:** `dnsmasq-full` has `noresolv='1'` and **zero** upstream `server=` entries, so it only answers local/DHCP records.
+
+### Outbound Encrypted DNS vs. Inbound `Protocols → Encrypted DNS`
+In AdGuard Home `1.0.1`, there are two separate places for encryption:
+1. **`DNS` (Outbound — Already Active):** Encrypts all queries from your BPI-R3 to Cloudflare, Google, and Quad9 using DoH/DoH3, DoT, and DoQ.
+2. **`Protocols → Encryption → Encrypted DNS` (Inbound — Optional):** Controls whether *client devices* connect to the router itself over HTTPS/DoH (`:8443`), DoT (`:853`), or DoQ (`:853`). Because mobile OSes and browsers reject self-signed certs for DoT/DoH, enabling inbound encrypted DNS requires a trusted TLS certificate (e.g., Let's Encrypt via `acme.sh` + Cloudflare DNS-01 on a domain you own). On your private wired/Wi-Fi LAN, plain LAN port `53` → encrypted outbound DoH/DoT/DoQ already encrypts everything leaving your home.
+
+### Caching, DNSSEC, Filtering & Firewall Enforcement
+* **Caching & DNSSEC:** `cache_size: 16777216` (`16 MiB` RAM), `cache_ttl_min: 60`, `cache_ttl_max: 86400`, **`cache_optimistic: true`** (`<1 ms` cached answers with background refresh), `enable_dnssec: true` (upstream DNSSEC validation + `AD` pass-through with zero cold-boot clock deadlock).
+* **Curated Blocklists (`570,000+` rules):** `AdGuard DNS filter`, `HaGeZi Multi PRO`, `HaGeZi Threat Intelligence Feeds Mini`, plus Firefox (`use-application-dns.net`) and iCloud Private Relay (`mask.icloud.com`, `mask-h2.icloud.com`) canary rules.
+* **NVMe Persistence & Sandboxing (`/etc/config/adguardhome`):** Runs unprivileged (`adguardhome:adguardhome`) inside OpenWrt's `procd` jail (`CAP_NET_BIND_SERVICE` + `CAP_NET_RAW`), with `work_dir='/srv/data/adguardhome'` persisted on NVMe (`7d` query log, `30d` stats).
+* **DHCP & Firewall Safeguards:**
+  * `dhcp.lan.dhcp_option` explicitly advertises **`6,192.168.1.1`** (DNS) and **`42,0.0.0.0`** (Chrony NTP), plus `dhcp.lan.dns='<ULA>::1'` for IPv6 RDNSS/DHCPv6.
+  * `firewall4` transparently DNAT-redirects rogue LAN IPv4/IPv6 port `53` traffic to AdGuard Home (`:53`), rejects outbound LAN→WAN port `853` (TCP/UDP), and blocks WAN access to ports `53` and `8080`.
+  * `90-dscp-qos.nft` marks outbound DNS/DoT/DoQ (`tcp/udp 53, 853`) as **DSCP EF** for SQM CAKE `diffserv4`.
+
+### Web UI Access & Setting Credentials Locally
+* **Admin Dashboard:** `http://bpir3.lan:8080` (or `http://192.168.1.1:8080`, LAN only).
+* **Password Management (Never Commit Hashes to Git):** `configs/etc/adguardhome/adguardhome.yaml` keeps `users: []`. Set/change bcrypt hashes locally on `bpir3` (supports one or more admin accounts in `users:`).
 
 ### Verification Command
 ```bash
 bpi-r3-dns-check.sh
 ```
-Confirm all 3 ports (`5053`, `5054`, `5055`) return an IP, `debian.org +dnssec` includes `ad` in flags, `dnssec-failed.org` returns `SERVFAIL`, and the 2nd lookup of `openwrt.org` takes `0–1 msec`.
+Confirm `AdGuardHome` owns `:53` and `:8080`, `dnsmasq` owns `:5354`, `avahi-daemon` owns `:5353`, `debian.org +dnssec` returns `ad`, `dnssec-failed.org` returns `SERVFAIL`, `doubleclick.net` returns `0.0.0.0` (IPv4) and `::` (IPv6), and `bpir3`/`bpir3.lan`/`bpir3.local` resolve to IPv4 + IPv6 ULA.
 
 ---
 
-## 2. Chrony NTS Time Server & DS1307 Hardware RTC
+## 2. Chrony NTS Time Server & DS1307 / DS3231 Hardware RTC
 * **Config:** `/etc/chrony/chrony.conf` (36 live-verified Stratum 1/2 NTS peers + 15 India/Asia fallback servers, `clientloglimit 100000`, `ratelimit interval 3 burst 8`, `local stratum 8` outage holdover, `rtcsync`).
 * **NVMe Persistence:** Drift file (`/etc/chrony/drift`) and NTS cookies (`/etc/chrony/nts/`) live on NVMe (zero eMMC wear).
 * **LAN Distribution:** Serves UDP `123` on IPv4 & IPv6, advertised automatically via DHCPv4 Option 42 (`42,0.0.0.0`) and Avahi `_ntp._udp`.
-* **DS1307 RTC Auto-Binding (`/etc/init.d/ds1307-rtc`, `START=11`):** Dynamically detects the hardware `i2c-mt65xx` bus (ignoring SFP1/SFP2 `i2c-gpio` buses), instantiates `ds1307` at `0x68`, enables the 1 Hz SQW output, and loads UTC time before `chronyd` starts.
-* **Periodic Sync:** `/usr/local/bin/bpi-r3-rtc-sync.sh` writes Chrony-disciplined UTC time back to `/dev/rtc0` every 6 hours via cron (safely skips if no RTC is attached).
+* **RTC Auto-Binding (`/etc/init.d/ds1307-rtc`, `START=11`):** Dynamically detects the hardware `i2c-mt65xx` bus, safely skips if no RTC is attached, and supports upgrading to a native 3.3V DS3231 (`docs/05`).
 * **Outage-Aware Weekly Reboot:** `/usr/local/bin/bpi-r3-safe-reboot.sh` (Monday 6:00 AM IST) checks internet connectivity before rebooting. During an ISP/fiber outage, it automatically delays and rechecks every 5 minutes (up to 12 hours), waits 60 seconds for link stability once restored, verifies Chrony sync, touches `/etc/sysfixtime.stamp`, and only then reboots — preventing time loss while running without an RTC. Test anytime with `bpi-r3-safe-reboot.sh --check`.
 
 ### Verification Commands
@@ -42,5 +56,5 @@ Confirm all 3 ports (`5053`, `5054`, `5055`) return an IP, `debian.org +dnssec` 
 chronyc tracking
 chronyc sources -v | head -n 20
 chronyc authdata | head -n 15
-hwclock -r -u   # once DS1307 is wired
+hwclock -r -u   # once an RTC is wired
 ```

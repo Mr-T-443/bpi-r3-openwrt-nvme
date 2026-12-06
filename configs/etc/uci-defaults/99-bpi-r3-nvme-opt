@@ -18,7 +18,8 @@ if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
 		etc/config/samba4 \
 		etc/config/aria2 \
 		etc/config/etherwake \
-		etc/config/https-dns-proxy \
+		etc/config/adguardhome \
+		etc/adguardhome/adguardhome.yaml \
 		etc/hotplug.d/iface/95-samba4-ipv6 \
 		etc/avahi/avahi-daemon.conf \
 		etc/avahi/services/mqtt.service \
