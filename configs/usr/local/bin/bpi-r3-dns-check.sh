@@ -10,14 +10,14 @@ echo ""
 echo "=== 2. AdGuard Home Public Resolution, DNSSEC AD Flag & Bogus Rejection ==="
 dig +time=4 +tries=1 @127.0.0.1 debian.org +dnssec | grep -E "status:|flags:|Query time:"
 echo -n "  DNSSEC bogus domain (should be SERVFAIL): "
-dig +time=4 +tries=1 @127.0.0.1 dnssec-failed.org | awk '/status:/{print $6}'
+dig +time=4 +tries=1 @127.0.0.1 dnssec-failed.org | awk '/status:/{gsub(/,/,"",$6); print $6}'
 
 echo ""
 echo "=== 3. Ad Blocking & Canary Enforcement Check ==="
 echo -n "  doubleclick.net (should be 0.0.0.0): "
 dig +time=3 +tries=1 @127.0.0.1 +short doubleclick.net A | tr '\n' ' '; echo ""
-echo -n "  use-application-dns.net (Firefox DoH canary, should be 0.0.0.0/NXDOMAIN): "
-dig +time=3 +tries=1 @127.0.0.1 +short use-application-dns.net A | tr '\n' ' '; echo ""
+echo -n "  use-application-dns.net (Firefox DoH canary, should be NXDOMAIN): "
+dig +time=3 +tries=1 @127.0.0.1 use-application-dns.net A | awk '/status:/{gsub(/,/,"",$6); print $6}'
 
 echo ""
 echo "=== 4. Cache Latency Test (2nd query should be 0-1 ms) ==="
