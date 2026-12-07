@@ -36,9 +36,9 @@ cd /home/shuhaib/bpi-r3-nvme-out
    ./upgrade-nvme-router.sh --backup root@bpir3.lan
    ```
 2. **Power off BPI-R3 and flip DIP switches to SPI-NAND Rescue:** **`A=1, B=0, C=1, D=0`**, then power on.
-3. **Ensure `kmod-nvme` is present on SPI-NAND rescue** (one-time if not already installed):
+3. **Ensure `kmod-nvme` + GNU `tar` are present on SPI-NAND rescue** (one-time; stock OpenWrt `24.10.x` SPI-NAND uses `opkg`, newer `25.12+` uses `apk`):
    ```bash
-   ssh root@192.168.1.1 'apk update && apk add kmod-nvme kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 && modprobe nvme'
+   ssh root@192.168.1.1 'if command -v opkg >/dev/null; then opkg update && opkg install kmod-nvme kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 tar; else apk update && apk add kmod-nvme kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1 tar; fi && modprobe nvme'
    ```
 4. **Run the spotless NVMe rootfs + kernel upgrade over SSH** (preserves `/srv`, `/home`, and restores `latest-backup.tar.gz`, OR pass `fresh` for a clean start without restoring old configs):
    ```bash

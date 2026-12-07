@@ -102,7 +102,7 @@ do_upgrade_nvme_ssh() {
 	ssh $SSH_OPTS "$target" 'set -e
 		find /mnt/upg-root -mindepth 1 -maxdepth 1 ! -name lost+found ! -name srv ! -name home -exec rm -rf {} +
 	'
-	cat "$ROOTFS_SRC" | ssh $SSH_OPTS "$target" 'set -e; tar -xzf - -C /mnt/upg-root; mkdir -p /mnt/upg-root/boot'
+	cat "$ROOTFS_SRC" | ssh $SSH_OPTS "$target" 'set -e; if tar --version 2>/dev/null | grep -qi gnu; then tar --numeric-owner -xzpf - -C /mnt/upg-root; else tar -xzpf - -C /mnt/upg-root; fi; mkdir -p /mnt/upg-root/boot'
 
 	if [[ "$keep_cfg" == "keep" ]]; then
 		echo "Restoring backed-up /etc configs from ${bkp}..."

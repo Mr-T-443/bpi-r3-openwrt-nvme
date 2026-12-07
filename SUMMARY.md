@@ -33,9 +33,9 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 |---|---|
 | **Board** | SinoVoip Banana Pi BPI-R3 (`bananapi_bpi-r3`) |
 | **SoC / CPU** | MediaTek MT7986A (Filogic 830), Quad-Core ARM Cortex-A53 (`aarch64_cortex-a53`) |
-| **RAM** | 2 GiB DDR4 (`2036 MiB` usable; ~`126 MiB` used / `1852 MiB` available with all services active) |
+| **RAM** | 2 GiB DDR4 (`2036 MiB` usable; ~`288 MiB` used / `1,692 MiB` available with AdGuard Home + 570k rules + all services active) |
 | **Primary Storage** | M.2 Key-M PCIe Gen3 x2 NVMe SSD — `WDC WDS500G2B0C-00PXH0` (WD Blue SN550 500 GB, FW `211210WD`) |
-| **NVMe Partitions** | `nvme0n1p1`: `511 MiB` FAT32 (`BPI-BOOT`, mounted at `/boot`, `11.9 MiB` used)<br>`nvme0n1p2`: `456.9 GiB` ext4 (`BPI-ROOT`, mounted at `/`, `139.3 MiB` used) |
+| **NVMe Partitions** | `nvme0n1p1`: `511 MiB` FAT32 (`BPI-BOOT`, mounted at `/boot`, `12.1 MiB` used)<br>`nvme0n1p2`: `456.9 GiB` ext4 (`BPI-ROOT`, mounted at `/`, `197.1 MiB` used) |
 | **Onboard eMMC (8 GB)** | Read-only at cold boot: `mmcblk0boot0` (`bpi-r3_emmc_bl2.img`) + `mmcblk0p3` (`bpi-r3_emmc_fip.bin`). **0 runtime mounts.** |
 | **Onboard SPI-NAND (128 MB)** | Retains stock OpenWrt as instant hardware rescue (`DIP: A=1, B=0, C=1, D=0`) |
 | **Networking** | 2x 2.5GbE SFP (`sfp1`, `sfp2`) + 5x 1GbE RJ45 (`wan`, `lan1`–`lan4` via MT7531 switch). Onboard Wi-Fi intentionally stripped. |
@@ -69,7 +69,7 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 | **eMMC NVMe Bootloader (`bl2` + `fip`)** | Yes | Docs + Scripts | N/A | **Verified** — boots NVMe natively, 0 eMMC/NAND mounts |
 | **OpenWrt `25.12.6` (`Linux 6.12.112`)** | Yes | Yes | Yes | **Verified** — `r33311-981c978eff`, `456.9G` `/` + `/boot` |
 | **Kernel Patch (Built-In NVMe + Zero Power-Save)** | Yes | Yes | Yes | **Verified** — `pcie_aspm=[performance]`, `usbcore.autosuspend=-1`, NVMe queue `[none]`, EEE off |
-| **Full OpenSSH `10.6_p1` + SFTP (No Dropbear)** | Yes | Yes | Yes | **Verified** — Ed25519 SSH + `sftp` live tested; Dropbear absent |
+| **Full OpenSSH `10.6_p2` + SFTP (No Dropbear)** | Yes | Yes | Yes | **Verified** — Ed25519 SSH + `sftp` live tested; Dropbear absent |
 | **AdGuard Home `1.0.1` (Port 53, DoH3/DoT/DoQ) + `dnsmasq-full:5354`** | Yes | Yes | Yes | **Verified** — 570,111 rules active, `doubleclick.net`→`0.0.0.0`/`::` (`0.24 ms`), DNSSEC `ad`+`SERVFAIL`, dual-stack IPv4+IPv6, DHCP Opt 6+RDNSS, `fw4` port 53 intercept & 853 block, Web UI `:8080` auth enabled, `https-dns-proxy` purged |
 | **Chrony NTS + Outage-Aware Monday Reboot** | Yes | Yes | Yes | **Verified** — Stratum 4 (`time.cloudflare.com`, RMS `6.75 ms`); `bpi-r3-safe-reboot.sh --check` passed |
 | **MQTT (`mosquitto-ssl`, TCP 1883 + WS 9001 + Auth)** | Yes | Config + `.example` | Yes | **Verified** — anon blocked, bidirectional QoS 1 TCP↔WS passed, NVMe persistence survived restart, WAN blocked |
@@ -83,7 +83,7 @@ This project is a self-contained, reproducible custom **OpenWrt `v25.12.6` Stabl
 | **BSNL FTTH PPPoE + SQM CAKE `diffserv4`** | Ready | Yes | Yes | **Intentionally untouched** — `wan` stays `dhcp`; `table inet dscp_qos` loaded; awaiting user cutover |
 | **DS1307 / DS3231 Hardware RTC + 1 Hz PPS** | Driver/init ready | Yes | Yes | **Unverified on hardware** — no RTC physically attached yet (scripts safely skip); DS3231 upgrade documented |
 
-> **Clean Reproducible Build Verified (`releases/latest/`):** On 2026-12-07 05:18 IST, `scripts/build-firmware.sh --tag v25.12.6 --clean-worktree` completed a full clean build from `/home/shuhaib/openwrt-build-v25.12.6` with `openwrt-25.12` feeds and `~/.bpi-r3-secrets/`, producing `367` baked `apk` packages (`openwrt-bpi-r3-nvme.itb` `6.2M`, `openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz` `62M`, `openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz` `56M`, `openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb` `54M`) and passing `scripts/audit-image.sh --expect-secrets` with `0` failures. Total live RAM footprint with AdGuard Home + 570k rules + all services running: **`~258 MiB` used / `~1,723 MiB` available** out of `2,036 MiB`.
+> **Clean Reproducible Build Deployed & Verified Live (`releases/latest/`):** On 2026-12-07 05:18 IST, `scripts/build-firmware.sh --tag v25.12.6 --clean-worktree` completed a full scratch build (`-O2 -pipe -mcpu=cortex-a53+crc+crypto`, hardening flags, `openwrt-25.12` feeds, `~/.bpi-r3-secrets/`) producing `367` baked `apk` packages and passing `scripts/audit-image.sh --expect-secrets` with `0` failures. On 2026-12-07 10:12 IST, the image was clean-installed onto `bpir3` NVMe via SPI-NAND rescue (`GNU tar --numeric-owner -xzpf`) and verified live at 10:25 IST: `0` pending `/etc/uci-defaults`, factory-reset snapshots created, `ZERO_FLASH_WEAR_OK`, `367` packages, `570,111` AdGuard Home rules (`0 ms` cache hits), pre-authenticated SSH/LuCI/AGH/Samba4/Mosquitto, Chrony NTS Stratum 1 lock, and **`~288 MiB` used / `~1,692 MiB` available** out of `2,036 MiB` RAM.
 
 ---
 
