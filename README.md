@@ -33,6 +33,16 @@ Artifacts and SHA-256 manifests are written to `releases/<tag>-<timestamp>/` (sy
 
 ---
 
+## Automated GitHub Actions Releases
+
+`.github/workflows/release-firmware.yml` checks upstream OpenWrt daily (`04:00 UTC`) via `scripts/check-openwrt-release.sh`:
+* Tracks **stable releases only** (`vX.Y.Z` — ignores `SNAPSHOT` and `-rc*` tags).
+* Skips automatically if a GitHub Release already exists for the latest stable tag (zero duplicate builds).
+* Compiles sanitized public images (`--ci` / `--no-secrets`), enforces `scripts/audit-image.sh --expect-no-secrets` as a hard gate, and publishes verified artifacts + `SHA256SUMS` under GitHub Releases.
+* Supports manual `workflow_dispatch` runs with optional `tag`, `force_rebuild`, and `dry_run` inputs.
+
+---
+
 ## Project Directory Layout
 
 | Path | Purpose |

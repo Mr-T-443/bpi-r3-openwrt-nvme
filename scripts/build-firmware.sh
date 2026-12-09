@@ -2,15 +2,16 @@
 # ==============================================================================
 # Banana Pi BPI-R3 (MT7986A) — Three-Layer Reproducible OpenWrt Firmware Builder
 # ==============================================================================
-# Layer 1: Disposable upstream OpenWrt git worktree (pinned to stable tag, e.g. v25.12.6)
-# Layer 2: Public Git blueprint (/home/shuhaib/bpi-r3-nvme-out: diffconfig, kernel fragment, configs/)
-# Layer 3: Private local secrets overlay (/home/shuhaib/.bpi-r3-secrets, NEVER committed to Git)
+# Layer 1: Disposable upstream OpenWrt git worktree or shallow tag clone (e.g. v25.12.6)
+# Layer 2: Public Git blueprint (config/diffconfig-*, kernel-nvme-perf.fragment, configs/)
+# Layer 3: Private local secrets overlay (~/.bpi-r3-secrets, NEVER committed to Git)
 #
 # Usage:
 #   ./scripts/build-firmware.sh                        # Fresh clean build of v25.12.6 with secrets
 #   ./scripts/build-firmware.sh --tag v25.12.7         # Upgrade to a newer stable OpenWrt tag
 #   ./scripts/build-firmware.sh --clean-worktree       # Wipe & recreate fresh worktree from scratch
 #   ./scripts/build-firmware.sh --no-secrets           # Build public/sanitized image (no credentials)
+#   ./scripts/build-firmware.sh --ci --tag v25.12.7    # GitHub Actions CI mode (shallow clone, public, no repo writes)
 #   ./scripts/build-firmware.sh --feed-branch pinned   # Use exact feeds.conf.default commits
 #   ./scripts/build-firmware.sh --jobs 4               # Override parallel compile jobs
 
@@ -19,26 +20,47 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-OPENWRT_MIRROR="${OPENWRT_MIRROR:-/home/shuhaib/openwrt}"
+OPENWRT_MIRROR="${OPENWRT_MIRROR:-${HOME}/openwrt}"
+OPENWRT_URL="${OPENWRT_URL:-https://git.openwrt.org/openwrt/openwrt.git}"
+OPENWRT_FALLBACK_URL="https://github.com/openwrt/openwrt.git"
 TAG="v25.12.6"
 FEED_BRANCH="auto"
 WORKTREE=""
+DL_DIR="${DL_DIR:-}"
+CCACHE_DIR="${CCACHE_DIR:-}"
+OUTPUT_DIR=""
 SECRETS_DIR="${HOME}/.bpi-r3-secrets"
 USE_SECRETS=1
 CLEAN_WORKTREE=0
+SHALLOW_CLONE=0
+UPDATE_REPO_CONFIG=1
 JOBS="$(( $(nproc) + 1 ))"
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
-		--tag)            TAG="$2"; shift 2 ;;
-		--feed-branch)    FEED_BRANCH="$2"; shift 2 ;;
-		--worktree)       WORKTREE="$2"; shift 2 ;;
-		--secrets-dir)    SECRETS_DIR="$2"; shift 2 ;;
-		--no-secrets)     USE_SECRETS=0; shift ;;
-		--clean-worktree) CLEAN_WORKTREE=1; shift ;;
-		--jobs)           JOBS="$2"; shift 2 ;;
+		--tag)                    TAG="$2"; shift 2 ;;
+		--feed-branch)            FEED_BRANCH="$2"; shift 2 ;;
+		--mirror)                 OPENWRT_MIRROR="$2"; shift 2 ;;
+		--openwrt-url)            OPENWRT_URL="$2"; shift 2 ;;
+		--worktree)               WORKTREE="$2"; shift 2 ;;
+		--dl-dir)                 DL_DIR="$2"; shift 2 ;;
+		--ccache-dir)             CCACHE_DIR="$2"; shift 2 ;;
+		--output-dir)             OUTPUT_DIR="$2"; shift 2 ;;
+		--secrets-dir)            SECRETS_DIR="$2"; shift 2 ;;
+		--no-secrets)             USE_SECRETS=0; shift ;;
+		--clean-worktree)         CLEAN_WORKTREE=1; shift ;;
+		--shallow-clone)          SHALLOW_CLONE=1; shift ;;
+		--no-repo-config-update)  UPDATE_REPO_CONFIG=0; shift ;;
+		--ci)
+			USE_SECRETS=0
+			SHALLOW_CLONE=1
+			CLEAN_WORKTREE=1
+			UPDATE_REPO_CONFIG=0
+			shift
+			;;
+		--jobs)                   JOBS="$2"; shift 2 ;;
 		-h|--help)
-			sed -n '2,18p' "$0"
+			sed -n '2,20p' "$0"
 			exit 0
 			;;
 		*)
@@ -48,7 +70,14 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-[[ -n "$WORKTREE" ]] || WORKTREE="/home/shuhaib/openwrt-build-${TAG}"
+[[ -n "$WORKTREE" ]]   || WORKTREE="${HOME}/openwrt-build-${TAG}"
+[[ -n "$DL_DIR" ]]     || DL_DIR="${OPENWRT_MIRROR}/dl"
+[[ -n "$CCACHE_DIR" ]] || CCACHE_DIR="${OPENWRT_MIRROR}/.ccache"
+
+# Ensure PATH contains no spaces (OpenWrt buildsystem prerequisite)
+if [[ "$PATH" == *" "* ]]; then
+	export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+fi
 
 if [[ "$FEED_BRANCH" == "auto" ]]; then
 	if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\..*$ ]]; then
@@ -59,9 +88,20 @@ if [[ "$FEED_BRANCH" == "auto" ]]; then
 fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
-REL_DIR="${REPO_DIR}/releases/${TAG}-${STAMP}"
+if [[ -n "$OUTPUT_DIR" ]]; then
+	REL_DIR="$OUTPUT_DIR"
+else
+	REL_DIR="${REPO_DIR}/releases/${TAG}-${STAMP}"
+fi
+
 SEED_CFG="${REPO_DIR}/config/diffconfig-${TAG#v}"
-[[ -f "$SEED_CFG" ]] || SEED_CFG="${REPO_DIR}/config/diffconfig-25.12.6"
+if [[ ! -f "$SEED_CFG" ]]; then
+	SEED_CFG=$(ls -1 "${REPO_DIR}"/config/diffconfig-* 2>/dev/null | sort -V | tail -n 1 || true)
+fi
+if [[ -z "$SEED_CFG" || ! -f "$SEED_CFG" ]]; then
+	echo "ERROR: No seed diffconfig found under ${REPO_DIR}/config/diffconfig-*" >&2
+	exit 1
+fi
 KFRAG="${REPO_DIR}/config/kernel-nvme-perf.fragment"
 
 echo "=================================================================="
@@ -69,7 +109,9 @@ echo "  Banana Pi BPI-R3 Native NVMe Firmware Builder"
 echo "=================================================================="
 echo "  Target Tag    : ${TAG}"
 echo "  Feed Branch   : ${FEED_BRANCH}"
+echo "  Checkout Mode : $([[ $SHALLOW_CLONE -eq 1 ]] && echo "SHALLOW CLONE" || echo "LOCAL MIRROR WORKTREE (${OPENWRT_MIRROR})")"
 echo "  Worktree      : ${WORKTREE}"
+echo "  dl / ccache   : ${DL_DIR} | ${CCACHE_DIR}"
 echo "  Seed Config   : ${SEED_CFG}"
 echo "  Kernel Frag   : ${KFRAG}"
 echo "  Secrets Mode  : $([[ $USE_SECRETS -eq 1 ]] && echo "ENABLED (${SECRETS_DIR})" || echo "DISABLED (public)")"
@@ -78,39 +120,60 @@ echo "  Jobs          : -j${JOBS}"
 echo "=================================================================="
 
 # ------------------------------------------------------------------------------
-# 1. Layer 1: Prepare clean upstream OpenWrt worktree (sharing dl/ & .ccache)
+# 1. Layer 1: Prepare clean upstream OpenWrt source tree (sharing dl/ & .ccache)
 # ------------------------------------------------------------------------------
-echo "[1/8] Syncing upstream OpenWrt mirror & preparing worktree (${TAG})..."
-if [[ ! -d "${OPENWRT_MIRROR}/.git" ]]; then
-	echo "ERROR: Upstream OpenWrt mirror not found at ${OPENWRT_MIRROR}" >&2
-	exit 1
-fi
-
-git -C "$OPENWRT_MIRROR" fetch --tags origin
-
-if ! git -C "$OPENWRT_MIRROR" rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
-	echo "ERROR: Tag '${TAG}' not found in ${OPENWRT_MIRROR}" >&2
-	exit 1
-fi
-
-if [[ "$CLEAN_WORKTREE" -eq 1 && -d "$WORKTREE" ]]; then
-	echo "  Removing existing worktree ${WORKTREE}..."
-	git -C "$OPENWRT_MIRROR" worktree remove --force "$WORKTREE" 2>/dev/null || rm -rf "$WORKTREE"
-	git -C "$OPENWRT_MIRROR" worktree prune
-fi
-
-if [[ ! -d "$WORKTREE" ]]; then
-	git -C "$OPENWRT_MIRROR" worktree prune
-	git -C "$OPENWRT_MIRROR" worktree add --detach "$WORKTREE" "refs/tags/${TAG}"
+echo "[1/8] Preparing upstream OpenWrt source tree (${TAG})..."
+if [[ "$SHALLOW_CLONE" -eq 1 ]]; then
+	if [[ "$CLEAN_WORKTREE" -eq 1 && -d "$WORKTREE" ]]; then
+		echo "  Removing existing worktree ${WORKTREE}..."
+		rm -rf "$WORKTREE"
+	fi
+	if [[ ! -d "${WORKTREE}/.git" ]]; then
+		echo "  Shallow cloning ${TAG} into ${WORKTREE}..."
+		if ! git clone --depth 1 --branch "${TAG}" "${OPENWRT_URL}" "${WORKTREE}"; then
+			echo "  Primary clone failed; falling back to ${OPENWRT_FALLBACK_URL}..."
+			rm -rf "$WORKTREE"
+			git clone --depth 1 --branch "${TAG}" "${OPENWRT_FALLBACK_URL}" "${WORKTREE}"
+		fi
+	else
+		echo "  Reusing existing clone ${WORKTREE}..."
+		git -C "$WORKTREE" checkout -- target/linux/mediatek/filogic/ 2>/dev/null || true
+	fi
 else
-	echo "  Reusing existing worktree ${WORKTREE}; ensuring clean tag checkout..."
-	git -C "$WORKTREE" checkout -- target/linux/mediatek/filogic/ 2>/dev/null || true
-	git -C "$WORKTREE" checkout --detach "refs/tags/${TAG}"
+	if [[ ! -d "${OPENWRT_MIRROR}/.git" ]]; then
+		echo "ERROR: Upstream OpenWrt mirror not found at ${OPENWRT_MIRROR} (pass --shallow-clone or --ci to clone automatically)" >&2
+		exit 1
+	fi
+
+	git -C "$OPENWRT_MIRROR" fetch --tags origin
+
+	if ! git -C "$OPENWRT_MIRROR" rev-parse --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+		echo "ERROR: Tag '${TAG}' not found in ${OPENWRT_MIRROR}" >&2
+		exit 1
+	fi
+
+	if [[ "$CLEAN_WORKTREE" -eq 1 && -d "$WORKTREE" ]]; then
+		echo "  Removing existing worktree ${WORKTREE}..."
+		git -C "$OPENWRT_MIRROR" worktree remove --force "$WORKTREE" 2>/dev/null || rm -rf "$WORKTREE"
+		git -C "$OPENWRT_MIRROR" worktree prune
+	fi
+
+	if [[ ! -d "$WORKTREE" ]]; then
+		git -C "$OPENWRT_MIRROR" worktree prune
+		git -C "$OPENWRT_MIRROR" worktree add --detach "$WORKTREE" "refs/tags/${TAG}"
+	else
+		echo "  Reusing existing worktree ${WORKTREE}; ensuring clean tag checkout..."
+		git -C "$WORKTREE" checkout -- target/linux/mediatek/filogic/ 2>/dev/null || true
+		git -C "$WORKTREE" checkout --detach "refs/tags/${TAG}"
+	fi
 fi
 
-mkdir -p "${OPENWRT_MIRROR}/dl" "${OPENWRT_MIRROR}/.ccache"
-[[ -L "${WORKTREE}/dl" ]] || { rm -rf "${WORKTREE}/dl"; ln -s "${OPENWRT_MIRROR}/dl" "${WORKTREE}/dl"; }
-[[ -L "${WORKTREE}/.ccache" ]] || { rm -rf "${WORKTREE}/.ccache"; ln -s "${OPENWRT_MIRROR}/.ccache" "${WORKTREE}/.ccache"; }
+mkdir -p "$DL_DIR" "$CCACHE_DIR"
+if [[ -n "${CCACHE_MAXSIZE:-}" ]] && command -v ccache >/dev/null 2>&1; then
+	CCACHE_DIR="$CCACHE_DIR" ccache -M "$CCACHE_MAXSIZE" >/dev/null || true
+fi
+[[ -L "${WORKTREE}/dl" ]] || { rm -rf "${WORKTREE}/dl"; ln -s "$DL_DIR" "${WORKTREE}/dl"; }
+[[ -L "${WORKTREE}/.ccache" ]] || { rm -rf "${WORKTREE}/.ccache"; ln -s "$CCACHE_DIR" "${WORKTREE}/.ccache"; }
 
 cd "$WORKTREE"
 
@@ -121,7 +184,7 @@ echo "[2/8] Configuring & updating OpenWrt feeds (${FEED_BRANCH})..."
 if [[ "$FEED_BRANCH" == "pinned" ]]; then
 	rm -f feeds.conf
 else
-	sed -E "s/\^[0-9a-fA-F]+/;${FEED_BRANCH}/g" feeds.conf.default > feeds.conf
+	sed -E "s/(\^[0-9a-fA-F]+|;[^[:space:]]+)$/;${FEED_BRANCH}/g" feeds.conf.default > feeds.conf
 fi
 
 ./scripts/feeds update -a
@@ -279,9 +342,13 @@ echo "  Config expanded and verified cleanly."
 echo "[6/8] Downloading sources (-j8)..."
 make download -j8
 
-echo "[7/8] Compiling OpenWrt ${TAG} (-j${JOBS} with shared 50 GB ccache)..."
+echo "[7/8] Compiling OpenWrt ${TAG} (-j${JOBS} with shared ccache)..."
 BUILD_START=$(date +%s)
-make -j"${JOBS}"
+if ! make -j"${JOBS}"; then
+	echo "ERROR: Parallel compilation failed; re-running single-threaded with V=s for diagnostics..." >&2
+	make -j1 V=s
+	exit 1
+fi
 BUILD_END=$(date +%s)
 echo "  Compilation finished in $(( (BUILD_END - BUILD_START) / 60 ))m $(( (BUILD_END - BUILD_START) % 60 ))s."
 
@@ -413,9 +480,13 @@ cp -a "$KCFG" "${REL_DIR}/kernel.config"
 } > "${REL_DIR}/build-provenance.txt"
 
 (cd "$REL_DIR" && sha256sum openwrt-bpi-r3-nvme.itb openwrt-mediatek-filogic-bananapi_bpi-r3-* uEnv.txt > SHA256SUMS)
-ln -sfn "$REL_DIR" "${REPO_DIR}/releases/latest"
+if [[ -z "$OUTPUT_DIR" ]]; then
+	ln -sfn "$REL_DIR" "${REPO_DIR}/releases/latest"
+fi
 
-cp -f .config "${REPO_DIR}/config/full-${TAG#v}.config"
+if [[ "$UPDATE_REPO_CONFIG" -eq 1 ]]; then
+	cp -f .config "${REPO_DIR}/config/full-${TAG#v}.config"
+fi
 
 AUDIT_FLAG="--expect-secrets"
 [[ "$USE_SECRETS" -eq 0 ]] && AUDIT_FLAG="--expect-no-secrets"
@@ -423,8 +494,7 @@ AUDIT_FLAG="--expect-secrets"
 
 echo ""
 echo "=== CCACHE STATS ==="
-CCACHE_DIR="${OPENWRT_MIRROR}/.ccache" ccache -s | grep -E "Hits:|Misses:|Cache size" || true
+CCACHE_DIR="$CCACHE_DIR" ccache -s | grep -E "Hits:|Misses:|Cache size" || true
 echo ""
 echo "=== BUILD COMPLETE: ${REL_DIR} ==="
-echo "Latest symlink: ${REPO_DIR}/releases/latest"
 ls -lh "${REL_DIR}/openwrt-bpi-r3-nvme.itb" "${REL_DIR}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"

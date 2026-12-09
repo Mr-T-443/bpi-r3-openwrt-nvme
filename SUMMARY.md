@@ -246,9 +246,12 @@ setbootconf=run checkmmc checkspi; if test "$spidev" = "nand"; then env set boot
 ├── uEnv.txt                            # U-Boot NVMe boot environment & zero-power-save cmdline
 ├── openwrt-bpi-r3-nvme.its             # 6 MiB kernel+FDT+overlays FIT descriptor
 ├── mt7986a-bananapi-bpi-r3-pps-sqw.dtso # Optional 1 Hz PPS-GPIO DT overlay
+├── .github/workflows/
+│   └── release-firmware.yml            # Automated daily stable OpenWrt release detector, builder & publisher
 ├── scripts/
-│   ├── build-firmware.sh               # Three-layer reproducible OpenWrt builder
-│   └── audit-image.sh                  # Automated post-build firmware & secret auditor
+│   ├── build-firmware.sh               # Three-layer reproducible OpenWrt builder (local & --ci modes)
+│   ├── audit-image.sh                  # Automated post-build firmware & secret auditor
+│   └── check-openwrt-release.sh        # Stable-only upstream tag detector & duplicate-build guard
 ├── rebuild-all.sh                      # Compatibility wrapper -> scripts/build-firmware.sh
 ├── setup-nvme-and-flash.sh             # Initial NVMe prep & eMMC bootloader flash
 ├── upgrade-nvme-router.sh              # Backups, live .itb/apk updates, SPI-NAND SSH upgrades

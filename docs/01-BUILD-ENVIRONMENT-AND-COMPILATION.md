@@ -51,3 +51,8 @@ cd /home/shuhaib/openwrt-build-v25.12.6
 ./scripts/diffconfig.sh > /home/shuhaib/bpi-r3-nvme-out/config/diffconfig-25.12.6
 cp -f .config /home/shuhaib/bpi-r3-nvme-out/config/full-25.12.6.config
 ```
+
+## 6. Automated GitHub Actions CI & Releases
+* **Workflow:** `.github/workflows/release-firmware.yml` (runs daily at `04:00 UTC` + manual `workflow_dispatch`).
+* **Detection & Deduplication:** `scripts/check-openwrt-release.sh` queries upstream OpenWrt tags, filters strictly for stable `vX.Y.Z` tags (`>= v25.12.6`, excluding snapshots and RCs), and skips the build whenever a GitHub Release already exists for that version.
+* **Public Build Mode:** CI invokes `./scripts/build-firmware.sh --ci --tag <tag>` (shallow clone, `--no-secrets`, `4G` ccache, `scripts/audit-image.sh --expect-no-secrets` hard gate) and publishes verified firmware files + `SHA256SUMS` + `build-provenance.txt` to GitHub Releases.

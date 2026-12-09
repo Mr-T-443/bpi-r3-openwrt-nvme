@@ -1,0 +1,232 @@
+name: Release BPI-R3 OpenWrt Firmware
+
+on:
+  schedule:
+    # Check daily at 04:00 UTC (09:30 IST) for new upstream stable OpenWrt releases
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional stable OpenWrt tag (e.g. v25.12.7). Leave empty to auto-detect latest stable.'
+        required: false
+        default: ''
+        type: string
+      force_rebuild:
+        description: 'Rebuild and update release assets even if the tag already exists'
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: 'Run release detection only without compiling or publishing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bpi-r3-firmware-release
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Detect Stable OpenWrt Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      target_tag: ${{ steps.check.outputs.target_tag }}
+      release_exists: ${{ steps.check.outputs.release_exists }}
+      should_build: ${{ steps.check.outputs.should_build }}
+      skip_reason: ${{ steps.check.outputs.skip_reason }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check upstream stable OpenWrt tags and existing GitHub Releases
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+          FORCE_REBUILD: ${{ inputs.force_rebuild }}
+        run: |
+          ARGS=(--repo "${GITHUB_REPOSITORY}" --github-output "${GITHUB_OUTPUT}")
+          if [[ -n "${REQUESTED_TAG}" ]]; then
+            ARGS+=(--tag "${REQUESTED_TAG}")
+          fi
+          if [[ "${FORCE_REBUILD}" == "true" ]]; then
+            ARGS+=(--force)
+          fi
+          ./scripts/check-openwrt-release.sh "${ARGS[@]}"
+
+      - name: Write detection summary
+        run: |
+          {
+            echo "### Upstream OpenWrt Stable Release Check"
+            echo ""
+            echo "- **Detected Stable Tag:** \`${{ steps.check.outputs.target_tag }}\`"
+            echo "- **GitHub Release Exists:** \`${{ steps.check.outputs.release_exists }}\`"
+            echo "- **Build Triggered:** \`${{ steps.check.outputs.should_build }}\`"
+            if [[ -n "${{ steps.check.outputs.skip_reason }}" ]]; then
+              echo "- **Note:** ${{ steps.check.outputs.skip_reason }}"
+            fi
+            if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.dry_run }}" == "true" ]]; then
+              echo "- **Mode:** \`dry_run=true\` (build job intentionally skipped)"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  build-and-release:
+    name: Build, Audit & Publish (${{ needs.detect.outputs.target_tag }})
+    needs: detect
+    if: >-
+      needs.detect.outputs.should_build == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.dry_run != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      TARGET_TAG: ${{ needs.detect.outputs.target_tag }}
+      RELEASE_EXISTS: ${{ needs.detect.outputs.release_exists }}
+      FORCE_REBUILD: ${{ inputs.force_rebuild }}
+      CCACHE_MAXSIZE: 4G
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space for OpenWrt build
+        run: |
+          echo "=== Disk usage before cleanup ==="
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/lib/android \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          sudo apt-get clean
+          echo "=== Disk usage after cleanup ==="
+          df -h /
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gettext git \
+            libncurses-dev libssl-dev python3 python3-setuptools \
+            rsync swig unzip zlib1g-dev file wget ccache \
+            u-boot-tools device-tree-compiler jq zstd time xsltproc
+
+      - name: Restore OpenWrt download cache (dl/)
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/openwrt-dl
+          key: openwrt-dl-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*') }}
+          restore-keys: |
+            openwrt-dl-${{ needs.detect.outputs.target_tag }}-
+            openwrt-dl-
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/openwrt-ccache
+          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ github.run_id }}
+          restore-keys: |
+            openwrt-ccache-${{ needs.detect.outputs.target_tag }}-
+            openwrt-ccache-
+
+      - name: Build and audit Banana Pi BPI-R3 Native NVMe firmware
+        run: |
+          export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+          mkdir -p "${RUNNER_TEMP}/openwrt-dl" "${RUNNER_TEMP}/openwrt-ccache"
+          ./scripts/build-firmware.sh \
+            --ci \
+            --tag "${TARGET_TAG}" \
+            --worktree "${RUNNER_TEMP}/openwrt-build-${TARGET_TAG}" \
+            --dl-dir "${RUNNER_TEMP}/openwrt-dl" \
+            --ccache-dir "${RUNNER_TEMP}/openwrt-ccache" \
+            --output-dir "${RUNNER_TEMP}/release-out"
+
+      - name: Generate GitHub Release notes
+        run: |
+          REL="${RUNNER_TEMP}/release-out"
+          ROOTFS="${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"
+          PKG_COUNT=$(tar -xzOf "$ROOTFS" ./lib/apk/db/installed | grep -c '^P:' || echo "unknown")
+          AGH_VER=$(tar -xzOf "$ROOTFS" ./lib/apk/db/installed | awk '/^P:adguardhome$/{f=1;next} f && /^V:/{print substr($0,3); exit}')
+
+          cat > "${RUNNER_TEMP}/release-notes.md" << NOTES_EOF
+          ## Banana Pi BPI-R3 Native NVMe — OpenWrt ${TARGET_TAG} Stable
+
+          Automated clean build compiled from official OpenWrt **${TARGET_TAG}** with \`-O2 -pipe -mcpu=cortex-a53+crc+crypto\`, full hardening (\`STACKPROTECTOR_STRONG\`, \`FORTIFY_SOURCE_2\`, Full \`RELRO\`, \`INIT_STACK_ALL_ZERO\`, \`HARDENED_USERCOPY\`, \`PANIC_ON_OOPS\` / \`5s\` auto-reboot), built-in NVMe rootfs support, zero power-saving throttling, and automated post-build audit (\`0\` failures).
+
+          > **Sanitized Public Image (\`--no-secrets\`):** No passwords, password hashes, SSH keys, or private credentials are baked into these public release artifacts.
+
+          ### Highlights
+          - **Baked Packages:** \`${PKG_COUNT}\` (\`adguardhome ${AGH_VER:-1.x}\`, \`dnsmasq-full\`, \`chrony-nts\`, \`openssh-server\`, \`samba4-server\`, \`mosquitto-ssl\`, \`aria2\` + \`ariang\`, \`wireguard-tools\`, \`sqm-scripts\`, \`pbr\`, \`etherwake\`, \`nlbwmon\`, \`vnstat2\`, \`cloudflared\`, \`ser2net\`, \`ttyd\`, \`btop\`, \`ncdu\`)
+          - **Explicitly Excluded:** \`dropbear\`, \`collectd\`, \`luci-app-statistics\`, \`rrdtool1\`, \`https-dns-proxy\`, and the onboard Wi-Fi stack
+
+          ### Build Provenance
+          \`\`\`text
+          $(cat "${REL}/build-provenance.txt")
+          \`\`\`
+
+          ### Verify Downloads
+          \`\`\`bash
+          sha256sum -c --ignore-missing SHA256SUMS
+          \`\`\`
+
+          ### Deploying to an Existing Native-NVMe BPI-R3 (Preserving Your Live Secrets & \`/srv\`)
+          1. Back up your live router configs: \`./upgrade-nvme-router.sh --backup root@bpir3.lan\`
+          2. Place \`openwrt-bpi-r3-nvme.itb\` and \`openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz\` into \`releases/latest/\` (or project root).
+          3. Boot BPI-R3 into SPI-NAND rescue (\`A=1, B=0, C=1, D=0\`) and run:
+             \`./upgrade-nvme-router.sh --upgrade-nvme-ssh root@192.168.1.1 keep\`
+          4. Flip DIP switches back to eMMC (\`A=0, B=1, C=1, D=0\`) and boot.
+          NOTES_EOF
+          sed -i 's/^          //' "${RUNNER_TEMP}/release-notes.md"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REL="${RUNNER_TEMP}/release-out"
+          ASSETS=(
+            "${REL}/openwrt-bpi-r3-nvme.itb"
+            "${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"
+            "${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz"
+            "${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb"
+            "${REL}/uEnv.txt"
+            "${REL}/SHA256SUMS"
+            "${REL}/build-provenance.txt"
+            "${REL}/diffconfig.actual"
+            "${REL}/kernel.config"
+          )
+
+          if [[ "${RELEASE_EXISTS}" == "true" && "${FORCE_REBUILD}" == "true" ]]; then
+            gh release upload "${TARGET_TAG}" "${ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --clobber
+            gh release edit "${TARGET_TAG}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "OpenWrt ${TARGET_TAG} — Banana Pi BPI-R3 Native NVMe" \
+              --notes-file "${RUNNER_TEMP}/release-notes.md"
+          else
+            gh release create "${TARGET_TAG}" "${ASSETS[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "OpenWrt ${TARGET_TAG} — Banana Pi BPI-R3 Native NVMe" \
+              --notes-file "${RUNNER_TEMP}/release-notes.md"
+          fi
+
+      - name: Upload diagnostic artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bpi-r3-build-diagnostics-${{ needs.detect.outputs.target_tag }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/release-out/full.config
+            ${{ runner.temp }}/release-out/kernel.config
+            ${{ runner.temp }}/release-out/diffconfig.actual
+            ${{ runner.temp }}/release-out/build-provenance.txt
+            ${{ runner.temp }}/openwrt-build-${{ needs.detect.outputs.target_tag }}/.config

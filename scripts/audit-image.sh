@@ -97,10 +97,10 @@ for pkg in \
 done
 
 AGH_VER=$(echo "$INSTALLED_PKGS" | awk '$1 == "adguardhome" {print $2; exit}')
-if [[ "$AGH_VER" == 1.0.* ]]; then
-	pass "AdGuard Home version matches 1.0.x (${AGH_VER})"
+if [[ "$AGH_VER" =~ ^[1-9][0-9]*\.[0-9]+\. ]]; then
+	pass "AdGuard Home version >= 1.0 (${AGH_VER})"
 else
-	fail "AdGuard Home version mismatch: expected 1.0.x, got '${AGH_VER}'"
+	fail "AdGuard Home version mismatch: expected >= 1.0.x, got '${AGH_VER}'"
 fi
 
 echo ""
@@ -219,13 +219,19 @@ if [[ "$SECRET_MODE" == "--expect-secrets" ]]; then
 		fail "AdGuard Home users: [] is empty in baked rootfs!"
 	fi
 else
-	for sf in ./root/.ssh/authorized_keys ./etc/mosquitto/passwd ./etc/samba/smbpasswd ./usr/share/bpi-r3/root.shadow.hash; do
+	for sf in 		./root/.ssh/authorized_keys 		./etc/ssh/ssh_host_ed25519_key 		./etc/ssh/ssh_host_rsa_key 		./etc/mosquitto/passwd 		./etc/samba/smbpasswd 		./etc/samba/secrets.tdb 		./usr/share/bpi-r3/root.shadow.hash; do
 		if grep -qx "$sf" "${TMP}/files.list"; then
 			fail "Unexpected secret present in public build: ${sf}"
 		else
 			pass "Secret absent (public build): ${sf}"
 		fi
 	done
+	AGH_USERS=$(grep -c '^  - name:' "${TMP}/etc/adguardhome/adguardhome.yaml" || true)
+	if [[ "$AGH_USERS" -eq 0 ]]; then
+		pass "AdGuard Home users empty (public build)"
+	else
+		fail "Unexpected baked AdGuard Home users (${AGH_USERS}) in public build!"
+	fi
 fi
 
 echo ""
