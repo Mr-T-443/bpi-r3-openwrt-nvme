@@ -41,7 +41,7 @@ jobs:
       skip_reason: ${{ steps.check.outputs.skip_reason }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Check upstream stable OpenWrt tags and existing GitHub Releases
         id: check
@@ -87,10 +87,10 @@ jobs:
       TARGET_TAG: ${{ needs.detect.outputs.target_tag }}
       RELEASE_EXISTS: ${{ needs.detect.outputs.release_exists }}
       FORCE_REBUILD: ${{ inputs.force_rebuild }}
-      CCACHE_MAXSIZE: 4G
+      CCACHE_MAXSIZE: 3G
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Free runner disk space for OpenWrt build
         run: |
@@ -113,12 +113,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential clang flex bison g++ gawk gettext git \
-            libncurses-dev libssl-dev python3 python3-setuptools \
-            rsync swig unzip zlib1g-dev file wget ccache \
-            u-boot-tools device-tree-compiler jq zstd time xsltproc
+            libncurses-dev libssl-dev libelf-dev python3 python3-setuptools \
+            perl patch bzip2 xz-utils rsync swig unzip zlib1g-dev file \
+            wget ccache u-boot-tools device-tree-compiler jq zstd time xsltproc
 
       - name: Restore OpenWrt download cache (dl/)
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/openwrt-dl
           key: openwrt-dl-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*') }}
@@ -127,10 +127,10 @@ jobs:
             openwrt-dl-
 
       - name: Restore ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/openwrt-ccache
-          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ github.run_id }}
+          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment') }}
           restore-keys: |
             openwrt-ccache-${{ needs.detect.outputs.target_tag }}-
             openwrt-ccache-
@@ -147,12 +147,27 @@ jobs:
             --ccache-dir "${RUNNER_TEMP}/openwrt-ccache" \
             --output-dir "${RUNNER_TEMP}/release-out"
 
-      - name: Generate GitHub Release notes
+      - name: Finalize release-scoped SHA256SUMS & release notes
         run: |
           REL="${RUNNER_TEMP}/release-out"
           ROOTFS="${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"
           PKG_COUNT=$(tar -xzOf "$ROOTFS" ./lib/apk/db/installed | grep -c '^P:' || echo "unknown")
           AGH_VER=$(tar -xzOf "$ROOTFS" ./lib/apk/db/installed | awk '/^P:adguardhome$/{f=1;next} f && /^V:/{print substr($0,3); exit}')
+
+          # Generate release-scoped SHA256SUMS matching the exact uploaded GitHub Release assets
+          (
+            cd "$REL"
+            sha256sum \
+              openwrt-bpi-r3-nvme.itb \
+              openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz \
+              openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz \
+              openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb \
+              uEnv.txt \
+              build-provenance.txt \
+              diffconfig.actual \
+              kernel.config > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
 
           cat > "${RUNNER_TEMP}/release-notes.md" << NOTES_EOF
           ## Banana Pi BPI-R3 Native NVMe — OpenWrt ${TARGET_TAG} Stable
@@ -172,7 +187,7 @@ jobs:
 
           ### Verify Downloads
           \`\`\`bash
-          sha256sum -c --ignore-missing SHA256SUMS
+          sha256sum -c SHA256SUMS
           \`\`\`
 
           ### Deploying to an Existing Native-NVMe BPI-R3 (Preserving Your Live Secrets & \`/srv\`)
@@ -219,7 +234,7 @@ jobs:
 
       - name: Upload diagnostic artifacts on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: bpi-r3-build-diagnostics-${{ needs.detect.outputs.target_tag }}
           if-no-files-found: ignore

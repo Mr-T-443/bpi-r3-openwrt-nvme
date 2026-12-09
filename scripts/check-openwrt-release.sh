@@ -100,8 +100,14 @@ fi
 
 RELEASE_EXISTS="false"
 if [[ -n "$GH_REPO" ]] && command -v gh >/dev/null 2>&1; then
-	if gh release view "$TARGET_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+	GH_OUT=""
+	if GH_OUT=$(gh release view "$TARGET_TAG" --repo "$GH_REPO" 2>&1); then
 		RELEASE_EXISTS="true"
+	elif printf '%s\n' "$GH_OUT" | grep -qiE 'release not found|HTTP 404'; then
+		RELEASE_EXISTS="false"
+	else
+		echo "ERROR: Failed to query GitHub Releases for ${GH_REPO} (${TARGET_TAG}): ${GH_OUT}" >&2
+		exit 1
 	fi
 else
 	echo "Notice: gh CLI or --repo unavailable; skipping GitHub Release existence check." >&2

@@ -219,7 +219,14 @@ if [[ "$SECRET_MODE" == "--expect-secrets" ]]; then
 		fail "AdGuard Home users: [] is empty in baked rootfs!"
 	fi
 else
-	for sf in 		./root/.ssh/authorized_keys 		./etc/ssh/ssh_host_ed25519_key 		./etc/ssh/ssh_host_rsa_key 		./etc/mosquitto/passwd 		./etc/samba/smbpasswd 		./etc/samba/secrets.tdb 		./usr/share/bpi-r3/root.shadow.hash; do
+	for sf in \
+		./root/.ssh/authorized_keys \
+		./etc/ssh/ssh_host_ed25519_key \
+		./etc/ssh/ssh_host_rsa_key \
+		./etc/mosquitto/passwd \
+		./etc/samba/smbpasswd \
+		./etc/samba/secrets.tdb \
+		./usr/share/bpi-r3/root.shadow.hash; do
 		if grep -qx "$sf" "${TMP}/files.list"; then
 			fail "Unexpected secret present in public build: ${sf}"
 		else

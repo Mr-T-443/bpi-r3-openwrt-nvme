@@ -340,7 +340,10 @@ echo "  Config expanded and verified cleanly."
 # 6. Download sources & compile from scratch
 # ------------------------------------------------------------------------------
 echo "[6/8] Downloading sources (-j8)..."
-make download -j8
+if ! make download -j8; then
+	echo "Warning: Parallel download hit an error; retrying single-threaded with V=s..." >&2
+	make download -j1 V=s
+fi
 
 echo "[7/8] Compiling OpenWrt ${TAG} (-j${JOBS} with shared ccache)..."
 BUILD_START=$(date +%s)
