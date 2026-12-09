@@ -51,6 +51,8 @@ Artifacts and SHA-256 manifests are written to `releases/<tag>-<timestamp>/` (sy
 | `SUMMARY.md` | Comprehensive technical handover (verified state, architecture, gotchas, pending tasks) |
 | `scripts/build-firmware.sh` | Three-layer reproducible OpenWrt builder (disposable worktree + public blueprint + local secrets overlay) |
 | `scripts/audit-image.sh` | Automated post-build audit (artifacts, FIT `.itb`, packages, exclusions, `-O2`/hardening flags, permissions, secrets) |
+| `scripts/check-openwrt-release.sh` | Upstream stable-only OpenWrt tag detector (`vX.Y.Z`) and GitHub Release deduplication guard |
+| `.github/workflows/release-firmware.yml` | Automated daily GitHub Actions workflow to detect, build, audit, and publish stable firmware releases |
 | `config/diffconfig-25.12.6` | Audited minimal OpenWrt `.config` seed (`-O2`, hardening, zero `collectd`/`dropbear`/`https-dns-proxy`/Wi-Fi) |
 | `config/kernel-nvme-perf.fragment` | Version-agnostic kernel config fragment (built-in NVMe, `-O2`, hardening, zero power-save) |
 | `configs/` | Public `files/` rootfs overlay (scrubbed of credentials & private keys) |
