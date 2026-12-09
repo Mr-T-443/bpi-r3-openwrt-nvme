@@ -125,6 +125,7 @@ jobs:
           restore-keys: |
             openwrt-dl-${{ needs.detect.outputs.target_tag }}-
             openwrt-dl-
+          save-always: true
 
       - name: Restore ccache
         uses: actions/cache@v5
@@ -134,6 +135,7 @@ jobs:
           restore-keys: |
             openwrt-ccache-${{ needs.detect.outputs.target_tag }}-
             openwrt-ccache-
+          save-always: true
 
       - name: Build and audit Banana Pi BPI-R3 Native NVMe firmware
         run: |
@@ -238,6 +240,7 @@ jobs:
         with:
           name: bpi-r3-build-diagnostics-${{ needs.detect.outputs.target_tag }}
           if-no-files-found: ignore
+          include-hidden-files: true
           retention-days: 7
           path: |
             ${{ runner.temp }}/release-out/full.config

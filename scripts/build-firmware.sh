@@ -190,6 +190,13 @@ fi
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
+# Backport openwrt/packages@b0e13ef9eb if openwrt-25.12 still carries stale mosquitto 2.0.23 hash
+MOSQ_MK="feeds/packages/net/mosquitto/Makefile"
+if [[ -f "$MOSQ_MK" ]] && grep -q '^PKG_VERSION:=2.0.23$' "$MOSQ_MK" && grep -q '^PKG_HASH:=47d66fc98d9f8714bdc700dfe690dbe80c9fbe93c00a21b04dc61d00e1667b34$' "$MOSQ_MK"; then
+	sed -i 's/^PKG_HASH:=47d66fc98d9f8714bdc700dfe690dbe80c9fbe93c00a21b04dc61d00e1667b34$/PKG_HASH:=dc815cbd9f27db2fa7fcb06390f7ec1d65b5300827f4c1c7402e62ce9cfd5660/' "$MOSQ_MK"
+	echo "  Patched mosquitto 2.0.23 PKG_HASH (backport of openwrt/packages@b0e13ef9eb)"
+fi
+
 AGH_FEED_VER=$(awk -F':=' '/^PKG_VERSION:=/{print $2}' feeds/packages/net/adguardhome/Makefile 2>/dev/null || echo "unknown")
 echo "  Feed adguardhome version: ${AGH_FEED_VER}"
 
@@ -340,10 +347,13 @@ echo "  Config expanded and verified cleanly."
 # 6. Download sources & compile from scratch
 # ------------------------------------------------------------------------------
 echo "[6/8] Downloading sources (-j8)..."
-if ! make download -j8; then
-	echo "Warning: Parallel download hit an error; retrying single-threaded with V=s..." >&2
-	make download -j1 V=s
-fi
+make tools/flock/compile tools/zstd/compile -j"${JOBS}"
+for dl_target in tools/download toolchain/download package/download target/download; do
+	if ! make "${dl_target}" -j8; then
+		echo "Warning: ${dl_target} hit an error; retrying single-threaded with V=s..." >&2
+		make "${dl_target}" -j1 V=s
+	fi
+done
 
 echo "[7/8] Compiling OpenWrt ${TAG} (-j${JOBS} with shared ccache)..."
 BUILD_START=$(date +%s)
