@@ -194,12 +194,35 @@ fi
 ./scripts/feeds install -a
 
 # ------------------------------------------------------------------------------
-# 3. Apply version-agnostic kernel config fragment
+# 3. Apply version-agnostic kernel config fragment & custom kernel patches
 # ------------------------------------------------------------------------------
-echo "[3/8] Applying version-agnostic NVMe, ext4 & zero-power-save kernel fragment..."
-git checkout -- target/linux/mediatek/filogic/config-* 2>/dev/null || true
+echo "[3/8] Applying version-agnostic NVMe, ext4, zero-power-save kernel fragment & kernel patches..."
+git checkout -- target/linux/mediatek/filogic/config-* target/linux/mediatek/patches-* 2>/dev/null || true
+git clean -fd target/linux/mediatek/patches-* 2>/dev/null || true
 KCFG=$(ls -1 target/linux/mediatek/filogic/config-* | sort -V | tail -n 1)
-echo "  Target kernel config: ${KCFG}"
+KVER_MM="${KCFG##*config-}"
+echo "  Target kernel config: ${KCFG} (kernel ${KVER_MM})"
+
+KPATCH_SRC="${REPO_DIR}/patches/kernel"
+KPATCH_DST="target/linux/mediatek/patches-${KVER_MM}"
+APPLIED_KPATCHES=()
+if [[ -d "$KPATCH_SRC" ]]; then
+	shopt -s nullglob
+	KPATCH_FILES=("${KPATCH_SRC}"/*.patch)
+	shopt -u nullglob
+	if [[ ${#KPATCH_FILES[@]} -gt 0 ]]; then
+		if [[ ! -d "$KPATCH_DST" ]]; then
+			echo "ERROR: Target kernel patch directory not found: ${KPATCH_DST}" >&2
+			exit 1
+		fi
+		for p in "${KPATCH_FILES[@]}"; do
+			pbase=$(basename "$p")
+			cp -a "$p" "${KPATCH_DST}/${pbase}"
+			APPLIED_KPATCHES+=("$pbase")
+			echo "  Staged kernel patch: ${KPATCH_DST}/${pbase}"
+		done
+	fi
+fi
 
 python3 - "$KCFG" "$KFRAG" << 'PY_EOF'
 import sys, re
@@ -523,6 +546,7 @@ fi
 	echo "openwrt_commit=$(git rev-parse HEAD)"
 	echo "openwrt_commit_subject=$(git log -1 --format=%s)"
 	echo "kernel_config=${KVER_LABEL}"
+	echo "kernel_patches=${APPLIED_KPATCHES[*]:-none}"
 	echo "feed_branch=${FEED_BRANCH}"
 	echo "baked_packages=$(wc -l < "${REL_DIR}/packages.manifest")"
 	for fd in feeds/packages feeds/luci feeds/routing feeds/telephony feeds/video; do

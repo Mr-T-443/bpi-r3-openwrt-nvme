@@ -10,7 +10,7 @@ A self-maintaining, lightweight, production-ready custom OpenWrt **Stable** (`me
 * **Wired-Only, Hardware-Accelerated Networking:**
   * Native **IPv4 + IPv6 dual-stack** (DHCPv4, DHCPv6, SLAAC, RA, RDNSS, IPv6 Prefix Delegation, permanent RFC 4193 ULA).
   * Complete **PPPoE** support for IPv4 & IPv6 with WAN MSS clamping (`mtu_fix=1`) and Path MTU probing.
-  * Full **dual 2.5GbE SFP** support (`sfp1` WAN, `sfp2` LAN via `kmod-sfp`, `kmod-i2c-gpio`, and `ethtool` DOM/EEPROM inspection).
+  * Full **dual 2.5GbE SFP** support (`sfp1` WAN, `sfp2` LAN via `kmod-sfp`, `kmod-i2c-gpio`, and `ethtool` DOM/EEPROM inspection), including a kernel quirk patch (`patches/kernel/999-net-phy-sfp-hsgq-odi-xpon-ignore-los.patch`) that ignores inverted `RX_LOS` and `TX_FAULT` on `HSGQ-XPON-Stick` and `ODI DFP-34X-2C2` XPON ONU sticks so `sfp1` stays up when live fiber is connected.
   * **MediaTek PPE Hardware Flow Offloading** (`kmod-nft-offload`, `flow_offloading_hw=1`), EIP-197 hardware crypto (`kmod-crypto-hw-safexcel`), TCP BBR (`kmod-tcp-bbr`), and `irqbalance`.
   * **Zero Wi-Fi Bloat:** All wireless drivers, radio firmware, WED Wi-Fi offload firmware (`mt7986-wo-firmware`), `wpad`, `hostapd`, `iw`, `wifi-scripts`, and `wireless-regdb` are completely excluded.
 * **DNS, DoH & mDNS:**
@@ -69,6 +69,7 @@ bpi-r3-upgrade.sh rollback-kernel       # Restore /boot/openwrt-bpi-r3.itb.bak
 | `config/packages.json` | Canonical machine-readable package manifest (99 selected, 40 excluded) |
 | `config/diffconfig-25.12.6` | Reproducible OpenWrt `.config` seed aligned with `config/packages.json` |
 | `config/kernel-nvme-perf.fragment` | Version-agnostic kernel config fragment (built-in NVMe + ext4, `-O2`, hardening, zero power-save) |
+| `patches/kernel/` | Custom kernel patches staged into `target/linux/mediatek/patches-<ver>/` (HSGQ/ODI XPON SFP `RX_LOS` quirk) |
 | `configs/` | Public rootfs `files/` overlay (NVMe sysupgrade hook, baseline scripts, DoH, Samba4, Avahi, Chrony, OpenSSH, sysctl) |
 | `.github/workflows/release-firmware.yml` | Automated daily stable release detection, build, audit, and GitHub Release publication |
 | `scripts/check-openwrt-release.sh` | Stable-only OpenWrt release detector (`vX.Y.Z`) & duplicate-release guard |

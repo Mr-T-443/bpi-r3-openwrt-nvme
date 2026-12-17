@@ -17,6 +17,8 @@
   * `CONFIG_PCIEASPM_PERFORMANCE=y` (disabled `PCIEASPM_POWERSAVE` / `SUPERSAVE`)
   * `CONFIG_USB_AUTOSUSPEND_DELAY=-1`
   * `CONFIG_CPU_IDLE`, `CONFIG_SUSPEND`, and `CONFIG_HIBERNATION` all disabled.
+* **Custom Kernel Patches (`patches/kernel/` → `target/linux/mediatek/patches-<ver>/`):**
+  * `999-net-phy-sfp-hsgq-odi-xpon-ignore-los.patch`: Switches `HSGQ` / `HSGQ-XPON-Stick` and adds `ODI` / `DFP-34X-2C2` in `drivers/net/phy/sfp.c` to `sfp_fixup_ignore_tx_fault_and_los` (`2500base-X`), preventing `sfp1` from dropping when live optical fiber pulls active-HIGH `RX_LOS` low despite EEPROM byte 65 (`0x1c`) advertising inverted LOS. Verified post-build directly against `sfp.ko` ELF relocations in `scripts/audit-image.sh`.
 
 ## 2. Kernel Boot Parameters (`/boot/uEnv.txt`)
 ```text

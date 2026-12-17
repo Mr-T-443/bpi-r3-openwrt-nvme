@@ -132,7 +132,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/openwrt-ccache
-          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment', 'config/packages.json') }}
+          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment', 'config/packages.json', 'patches/kernel/**') }}
           restore-keys: |
             openwrt-ccache-${{ needs.detect.outputs.target_tag }}-
             openwrt-ccache-
@@ -161,7 +161,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/openwrt-ccache
-          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment', 'config/packages.json') }}
+          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment', 'config/packages.json', 'patches/kernel/**') }}
 
       - name: Finalize release-scoped SHA256SUMS & release notes
         env:

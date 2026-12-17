@@ -223,27 +223,109 @@ if [[ -f "$FULL_CFG" ]]; then
 		fi
 	done
 fi
-if [[ -f "${REL_DIR}/kernel.config" ]]; then
-	for kopt in \
-		"CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y" \
-		"CONFIG_INIT_STACK_ALL_ZERO=y" \
-		"CONFIG_HARDENED_USERCOPY=y" \
-		"CONFIG_PANIC_ON_OOPS=y" \
-		"CONFIG_PANIC_TIMEOUT=5" \
-		"CONFIG_NVME_CORE=y" \
-		"CONFIG_BLK_DEV_NVME=y" \
-		"CONFIG_NVME_HWMON=y" \
-		"CONFIG_EXT4_FS=y" \
-		"CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y" \
-		"CONFIG_PCIEASPM_PERFORMANCE=y" \
-		"CONFIG_USB_AUTOSUSPEND_DELAY=-1"; do
-		if grep -qx "$kopt" "${REL_DIR}/kernel.config"; then
-			pass "Kernel config verified: ${kopt}"
+	if [[ -f "${REL_DIR}/kernel.config" ]]; then
+		for kopt in \
+			"CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y" \
+			"CONFIG_INIT_STACK_ALL_ZERO=y" \
+			"CONFIG_HARDENED_USERCOPY=y" \
+			"CONFIG_PANIC_ON_OOPS=y" \
+			"CONFIG_PANIC_TIMEOUT=5" \
+			"CONFIG_NVME_CORE=y" \
+			"CONFIG_BLK_DEV_NVME=y" \
+			"CONFIG_NVME_HWMON=y" \
+			"CONFIG_EXT4_FS=y" \
+			"CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y" \
+			"CONFIG_PCIEASPM_PERFORMANCE=y" \
+			"CONFIG_USB_AUTOSUSPEND_DELAY=-1"; do
+			if grep -qx "$kopt" "${REL_DIR}/kernel.config"; then
+				pass "Kernel config verified: ${kopt}"
+			else
+				fail "Kernel config missing: ${kopt}"
+			fi
+		done
+	fi
+
+	echo ""
+	echo "--- Kernel Patch Verification (sfp.ko HSGQ/ODI XPON RX_LOS quirk) ---"
+	SFP_KO_ENTRY=$(grep -E '^\./lib/modules/[^/]+/sfp\.ko$' "${TMP}/files.list" | head -n 1 || true)
+	if [[ -n "$SFP_KO_ENTRY" ]]; then
+		tar -xzf "$ROOTFS" -C "$TMP" "$SFP_KO_ENTRY"
+		SFP_KO_PATH="${TMP}/${SFP_KO_ENTRY#./}"
+		if python3 - "$SFP_KO_PATH" << 'PY_SFP'
+import subprocess, sys
+
+ko = sys.argv[1]
+blob = open(ko, "rb").read()
+
+# Locate string sections in ELF64
+secs = {}
+sec_out = subprocess.check_output(["readelf", "-S", "-W", ko], text=True)
+for ln in sec_out.splitlines():
+    ln = ln.strip()
+    if not ln.startswith("["):
+        continue
+    idx_end = ln.find("]")
+    parts = ln[idx_end + 1:].split()
+    if len(parts) >= 5 and parts[1] == "PROGBITS":
+        secs[parts[0]] = (int(parts[3], 16), int(parts[4], 16))
+
+def read_cstr(sec_name, addend):
+    off, _ = secs[sec_name]
+    p = off + addend
+    end = blob.index(b"\0", p)
+    return blob[p:end].decode("utf-8", "replace")
+
+rela_out = subprocess.check_output(["readelf", "-r", "-W", ko], text=True)
+relocs = {}
+in_rodata = False
+for ln in rela_out.splitlines():
+    if ln.startswith("Relocation section"):
+        in_rodata = (".rela.rodata'" in ln)
+        continue
+    if not in_rodata or not ln.strip() or ln.strip().startswith("Offset"):
+        continue
+    parts = ln.split()
+    off = int(parts[0], 16)
+    sym = parts[4]
+    add = int(parts[6], 16) if len(parts) > 6 else 0
+    relocs[off] = (sym, add)
+
+quirks = {}
+for off, (sym, add) in sorted(relocs.items()):
+    if sym not in secs or not sym.startswith(".rodata.str"):
+        continue
+    part_rel = relocs.get(off + 8)
+    if not part_rel or part_rel[0] not in secs or not part_rel[0].startswith(".rodata.str"):
+        continue
+    vendor = read_cstr(sym, add)
+    part = read_cstr(part_rel[0], part_rel[1])
+    if (vendor, part) in {("HUAWEI", "MA5671A"), ("HSGQ", "HSGQ-XPON-Stick"), ("ODI", "DFP-34X-2C2")}:
+        quirks[(vendor, part)] = (relocs.get(off + 16), relocs.get(off + 24))
+
+ref = quirks.get(("HUAWEI", "MA5671A"))
+if not ref or not ref[0] or not ref[1]:
+    print("  [FAIL] Could not locate reference HUAWEI/MA5671A quirk in sfp.ko", file=sys.stderr)
+    sys.exit(1)
+
+ok = True
+for key in (("HSGQ", "HSGQ-XPON-Stick"), ("ODI", "DFP-34X-2C2")):
+    got = quirks.get(key)
+    if got != ref:
+        print(f"  [FAIL] sfp.ko quirk mismatch for {key[0]}/{key[1]}: got={got} expected={ref}", file=sys.stderr)
+        ok = False
+    else:
+        print(f"  [PASS] sfp.ko quirk verified: {key[0]}/{key[1]} -> 2500base-X + ignore_tx_fault_and_los")
+
+sys.exit(0 if ok else 1)
+PY_SFP
+		then
+			:
 		else
-			fail "Kernel config missing: ${kopt}"
+			FAIL=$((FAIL + 1))
 		fi
-	done
-fi
+	else
+		fail "sfp.ko missing from rootfs (/lib/modules/*/sfp.ko)"
+	fi
 
 echo ""
 echo "--- Overlay Configs, Scripts & Shell Syntax Check ---"
