@@ -2,7 +2,7 @@ name: Release BPI-R3 OpenWrt Firmware
 
 on:
   schedule:
-    # Check daily at 04:00 UTC (09:30 IST) for new upstream stable OpenWrt releases
+    # Check daily at 04:00 UTC (09:30 IST) for new official stable OpenWrt releases
     - cron: '0 4 * * *'
   workflow_dispatch:
     inputs:
@@ -43,7 +43,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Check upstream stable OpenWrt tags and existing GitHub Releases
+      - name: Check upstream stable OpenWrt releases and existing GitHub Releases
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,7 +121,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/openwrt-dl
-          key: openwrt-dl-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*') }}
+          key: openwrt-dl-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/packages.json') }}
           restore-keys: |
             openwrt-dl-${{ needs.detect.outputs.target_tag }}-
             openwrt-dl-
@@ -131,7 +131,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/openwrt-ccache
-          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment') }}
+          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment', 'config/packages.json') }}
           restore-keys: |
             openwrt-ccache-${{ needs.detect.outputs.target_tag }}-
             openwrt-ccache-
@@ -150,37 +150,59 @@ jobs:
             --output-dir "${RUNNER_TEMP}/release-out"
 
       - name: Finalize release-scoped SHA256SUMS & release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           REL="${RUNNER_TEMP}/release-out"
-          ROOTFS="${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"
-          PKG_COUNT=$(tar -xzOf "$ROOTFS" ./lib/apk/db/installed | grep -c '^P:' || echo "unknown")
-          AGH_VER=$(tar -xzOf "$ROOTFS" ./lib/apk/db/installed | awk '/^P:adguardhome$/{f=1;next} f && /^V:/{print substr($0,3); exit}')
+          VER="${TARGET_TAG#v}"
+          SERIES="${VER%.*}"
+          NVME_SYSUPG="openwrt-${VER}-mediatek-filogic-bananapi_bpi-r3-nvme-sysupgrade.tar"
+          PKG_COUNT=$(wc -l < "${REL}/packages.manifest")
 
           # Generate release-scoped SHA256SUMS matching the exact uploaded GitHub Release assets
           (
             cd "$REL"
             sha256sum \
+              "${NVME_SYSUPG}" \
               openwrt-bpi-r3-nvme.itb \
               openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz \
-              openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz \
               openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb \
+              openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz \
               uEnv.txt \
+              packages.manifest \
               build-provenance.txt \
               diffconfig.actual \
               kernel.config > SHA256SUMS
             sha256sum -c SHA256SUMS
           )
 
+          PREV_TAG=$(gh release list --repo "${GITHUB_REPOSITORY}" --limit 10 --json tagName -q ".[].tagName" | grep -vx "${TARGET_TAG}" | head -n 1 || true)
+          REPO_CHANGES=""
+          if [[ -n "$PREV_TAG" ]]; then
+            REPO_CHANGES="- **Repository changes since ${PREV_TAG}:** https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${GITHUB_SHA}"
+          else
+            REPO_CHANGES="- **Repository commit:** \`${GITHUB_SHA}\`"
+          fi
+
           cat > "${RUNNER_TEMP}/release-notes.md" << NOTES_EOF
-          ## Banana Pi BPI-R3 Native NVMe — OpenWrt ${TARGET_TAG} Stable
+          ## Banana Pi BPI-R3 Wired-Only Native NVMe — OpenWrt ${TARGET_TAG} Stable
 
-          Automated clean build compiled from official OpenWrt **${TARGET_TAG}** with \`-O2 -pipe -mcpu=cortex-a53+crc+crypto\`, full hardening (\`STACKPROTECTOR_STRONG\`, \`FORTIFY_SOURCE_2\`, Full \`RELRO\`, \`INIT_STACK_ALL_ZERO\`, \`HARDENED_USERCOPY\`, \`PANIC_ON_OOPS\` / \`5s\` auto-reboot), built-in NVMe rootfs support, zero power-saving throttling, and automated post-build audit (\`0\` failures).
+          Automated clean build compiled from official OpenWrt **${TARGET_TAG}** (\`mediatek/filogic\`, \`bananapi_bpi-r3\`) with \`-O2 -pipe -mcpu=cortex-a53+crc+crypto\`, full hardening (\`STACKPROTECTOR_STRONG\`, \`FORTIFY_SOURCE_2\`, Full \`RELRO\`, \`INIT_STACK_ALL_ZERO\`, \`HARDENED_USERCOPY\`, \`PANIC_ON_OOPS\` / \`5s\` auto-reboot), built-in NVMe + ext4 kernel boot, zero onboard flash wear, MediaTek PPE hardware offloading, and automated post-build audit (\`0\` failures).
 
-          > **Sanitized Public Image (\`--no-secrets\`):** No passwords, password hashes, SSH keys, or private credentials are baked into these public release artifacts.
+          > **Sanitized Public Image (\`--no-secrets\`):** No passwords, password hashes, SSH keys, or private credentials are baked into these release artifacts.
 
           ### Highlights
-          - **Baked Packages:** \`${PKG_COUNT}\` (\`adguardhome ${AGH_VER:-1.x}\`, \`dnsmasq-full\`, \`chrony-nts\`, \`openssh-server\`, \`samba4-server\`, \`mosquitto-ssl\`, \`aria2\` + \`ariang\`, \`wireguard-tools\`, \`sqm-scripts\`, \`pbr\`, \`etherwake\`, \`nlbwmon\`, \`vnstat2\`, \`cloudflared\`, \`ser2net\`, \`ttyd\`, \`btop\`, \`ncdu\`)
-          - **Explicitly Excluded:** \`dropbear\`, \`collectd\`, \`luci-app-statistics\`, \`rrdtool1\`, \`https-dns-proxy\`, and the onboard Wi-Fi stack
+          - **Total Installed Packages:** \`${PKG_COUNT}\` (strictly validated against \`config/packages.json\` — 99 selected + resolved dependencies, 40 excluded)
+          - **Wired-Only Core Networking:** Native dual-stack IPv4/IPv6 (DHCPv4, DHCPv6, SLAAC, RA, Prefix Delegation), PPPoE IPv4/IPv6 + MSS clamping, both 2.5GbE SFP interfaces (\`kmod-sfp\` + \`ethtool\`), MediaTek PPE hardware offloading (\`kmod-nft-offload\`), TCP BBR, \`irqbalance\`
+          - **DNS, DoH & mDNS:** \`dnsmasq-full\` (DNSSEC + local \`.lan\`), \`https-dns-proxy\` + LuCI (dual-stack Cloudflare & Quad9 DoH), Avahi \`.local\` mDNS/DNS-SD
+          - **NVMe Storage & NAS:** Native NVMe boot (\`/boot\` + \`/\`), zero runtime eMMC/NAND/NOR writes, Samba4 (SMB2/SMB3 + \`io_uring\` + LuCI) + \`wsdd2\`, \`nvme-cli\`, \`smartmontools\`, \`fstrim\`, USB3/UAS storage
+          - **System & Admin:** OpenSSH (\`server\`, \`client\`, \`sftp-server\`, \`rsync\`), Chrony NTS, LuCI Web UI, \`ttyd\` + LuCI, \`bind-dig\`, \`iperf3\`, \`tcpdump\`, \`mtr-nojson\`, \`htop\`, \`lm-sensors\`, \`nano\`
+          - **Excluded:** All Wi-Fi drivers/firmware/management (\`kmod-mt7915e\`, \`kmod-mt7986-firmware\`, \`mt7986-wo-firmware\`, \`wpad-basic-mbedtls\`, \`mac80211\`, \`cfg80211\`, \`hostapd-common\`, \`iw\`, \`wifi-scripts\`, \`wireless-regdb\`), \`dropbear\`, plain \`dnsmasq\`, \`f2fsck\`/\`mkf2fs\`, \`luci-ssl\`, stock ASU/\`owut\`
+
+          ### Upstream & Repository Changelogs
+          - **Official OpenWrt ${VER} Release Notes:** https://openwrt.org/releases/${SERIES}/notes-${VER}
+          - **Upstream OpenWrt Tag:** https://github.com/openwrt/openwrt/releases/tag/${TARGET_TAG}
+          ${REPO_CHANGES}
 
           ### Build Provenance
           \`\`\`text
@@ -192,12 +214,15 @@ jobs:
           sha256sum -c SHA256SUMS
           \`\`\`
 
-          ### Deploying to an Existing Native-NVMe BPI-R3 (Preserving Your Live Secrets & \`/srv\`)
-          1. Back up your live router configs: \`./upgrade-nvme-router.sh --backup root@bpir3.lan\`
-          2. Place \`openwrt-bpi-r3-nvme.itb\` and \`openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz\` into \`releases/latest/\` (or project root).
-          3. Boot BPI-R3 into SPI-NAND rescue (\`A=1, B=0, C=1, D=0\`) and run:
-             \`./upgrade-nvme-router.sh --upgrade-nvme-ssh root@192.168.1.1 keep\`
-          4. Flip DIP switches back to eMMC (\`A=0, B=1, C=1, D=0\`) and boot.
+          ### Upgrading an Existing Native-NVMe BPI-R3 (Preserves Configs, PPPoE, Samba, DoH & \`/srv\`)
+          - **LuCI Web UI:** Upload \`${NVME_SYSUPG}\` in **System → Backup / Flash Firmware** with **Keep settings** checked.
+          - **On-Router CLI (Attended-Style GitHub Releases Updater):**
+            \`\`\`sh
+            bpi-r3-upgrade.sh check
+            bpi-r3-upgrade.sh install ${TARGET_TAG}
+            \`\`\`
+          - **Direct \`sysupgrade\` CLI:** \`sysupgrade /tmp/${NVME_SYSUPG}\`
+          - **SPI-NAND Hardware Rescue Fallback:** Flip DIP switches to \`A=1, B=0, C=1, D=0\` and run \`./upgrade-nvme-router.sh --upgrade-nvme-ssh root@192.168.1.1 keep\`.
           NOTES_EOF
           sed -i 's/^          //' "${RUNNER_TEMP}/release-notes.md"
 
@@ -206,16 +231,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           REL="${RUNNER_TEMP}/release-out"
+          VER="${TARGET_TAG#v}"
+          NVME_SYSUPG="${REL}/openwrt-${VER}-mediatek-filogic-bananapi_bpi-r3-nvme-sysupgrade.tar"
           ASSETS=(
+            "${NVME_SYSUPG}"
             "${REL}/openwrt-bpi-r3-nvme.itb"
             "${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"
-            "${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz"
             "${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb"
+            "${REL}/openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz"
             "${REL}/uEnv.txt"
-            "${REL}/SHA256SUMS"
+            "${REL}/packages.manifest"
             "${REL}/build-provenance.txt"
             "${REL}/diffconfig.actual"
             "${REL}/kernel.config"
+            "${REL}/SHA256SUMS"
           )
 
           if [[ "${RELEASE_EXISTS}" == "true" && "${FORCE_REBUILD}" == "true" ]]; then
@@ -246,5 +275,6 @@ jobs:
             ${{ runner.temp }}/release-out/full.config
             ${{ runner.temp }}/release-out/kernel.config
             ${{ runner.temp }}/release-out/diffconfig.actual
+            ${{ runner.temp }}/release-out/packages.manifest
             ${{ runner.temp }}/release-out/build-provenance.txt
             ${{ runner.temp }}/openwrt-build-${{ needs.detect.outputs.target_tag }}/.config

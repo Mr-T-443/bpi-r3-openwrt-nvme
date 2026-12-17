@@ -3,15 +3,15 @@
 # Banana Pi BPI-R3 (MT7986A) — Three-Layer Reproducible OpenWrt Firmware Builder
 # ==============================================================================
 # Layer 1: Disposable upstream OpenWrt git worktree or shallow tag clone (e.g. v25.12.6)
-# Layer 2: Public Git blueprint (config/diffconfig-*, kernel-nvme-perf.fragment, configs/)
+# Layer 2: Public Git blueprint (config/packages.json, config/diffconfig-*, kernel-nvme-perf.fragment, configs/)
 # Layer 3: Private local secrets overlay (~/.bpi-r3-secrets, NEVER committed to Git)
 #
 # Usage:
-#   ./scripts/build-firmware.sh                        # Fresh clean build of v25.12.6 with secrets
-#   ./scripts/build-firmware.sh --tag v25.12.7         # Upgrade to a newer stable OpenWrt tag
+#   ./scripts/build-firmware.sh                        # Fresh clean build of latest configured tag with secrets
+#   ./scripts/build-firmware.sh --tag v25.12.7         # Build a specific stable OpenWrt tag
 #   ./scripts/build-firmware.sh --clean-worktree       # Wipe & recreate fresh worktree from scratch
 #   ./scripts/build-firmware.sh --no-secrets           # Build public/sanitized image (no credentials)
-#   ./scripts/build-firmware.sh --ci --tag v25.12.7    # GitHub Actions CI mode (shallow clone, public, no repo writes)
+#   ./scripts/build-firmware.sh --ci --tag v25.12.6    # GitHub Actions CI mode (shallow clone, public, no repo writes)
 #   ./scripts/build-firmware.sh --feed-branch pinned   # Use exact feeds.conf.default commits
 #   ./scripts/build-firmware.sh --jobs 4               # Override parallel compile jobs
 
@@ -70,6 +70,7 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
+VER="${TAG#v}"
 [[ -n "$WORKTREE" ]]   || WORKTREE="${HOME}/openwrt-build-${TAG}"
 [[ -n "$DL_DIR" ]]     || DL_DIR="${OPENWRT_MIRROR}/dl"
 [[ -n "$CCACHE_DIR" ]] || CCACHE_DIR="${OPENWRT_MIRROR}/.ccache"
@@ -94,7 +95,8 @@ else
 	REL_DIR="${REPO_DIR}/releases/${TAG}-${STAMP}"
 fi
 
-SEED_CFG="${REPO_DIR}/config/diffconfig-${TAG#v}"
+PKG_JSON="${REPO_DIR}/config/packages.json"
+SEED_CFG="${REPO_DIR}/config/diffconfig-${VER}"
 if [[ ! -f "$SEED_CFG" ]]; then
 	SEED_CFG=$(ls -1 "${REPO_DIR}"/config/diffconfig-* 2>/dev/null | sort -V | tail -n 1 || true)
 fi
@@ -113,6 +115,7 @@ echo "  Checkout Mode : $([[ $SHALLOW_CLONE -eq 1 ]] && echo "SHALLOW CLONE" || 
 echo "  Worktree      : ${WORKTREE}"
 echo "  dl / ccache   : ${DL_DIR} | ${CCACHE_DIR}"
 echo "  Seed Config   : ${SEED_CFG}"
+echo "  Package Spec  : ${PKG_JSON}"
 echo "  Kernel Frag   : ${KFRAG}"
 echo "  Secrets Mode  : $([[ $USE_SECRETS -eq 1 ]] && echo "ENABLED (${SECRETS_DIR})" || echo "DISABLED (public)")"
 echo "  Output Dir    : ${REL_DIR}"
@@ -190,20 +193,10 @@ fi
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-# Backport openwrt/packages@b0e13ef9eb if openwrt-25.12 still carries stale mosquitto 2.0.23 hash
-MOSQ_MK="feeds/packages/net/mosquitto/Makefile"
-if [[ -f "$MOSQ_MK" ]] && grep -q '^PKG_VERSION:=2.0.23$' "$MOSQ_MK" && grep -q '^PKG_HASH:=47d66fc98d9f8714bdc700dfe690dbe80c9fbe93c00a21b04dc61d00e1667b34$' "$MOSQ_MK"; then
-	sed -i 's/^PKG_HASH:=47d66fc98d9f8714bdc700dfe690dbe80c9fbe93c00a21b04dc61d00e1667b34$/PKG_HASH:=dc815cbd9f27db2fa7fcb06390f7ec1d65b5300827f4c1c7402e62ce9cfd5660/' "$MOSQ_MK"
-	echo "  Patched mosquitto 2.0.23 PKG_HASH (backport of openwrt/packages@b0e13ef9eb)"
-fi
-
-AGH_FEED_VER=$(awk -F':=' '/^PKG_VERSION:=/{print $2}' feeds/packages/net/adguardhome/Makefile 2>/dev/null || echo "unknown")
-echo "  Feed adguardhome version: ${AGH_FEED_VER}"
-
 # ------------------------------------------------------------------------------
 # 3. Apply version-agnostic kernel config fragment
 # ------------------------------------------------------------------------------
-echo "[3/8] Applying version-agnostic NVMe & zero-power-save kernel fragment..."
+echo "[3/8] Applying version-agnostic NVMe, ext4 & zero-power-save kernel fragment..."
 git checkout -- target/linux/mediatek/filogic/config-* 2>/dev/null || true
 KCFG=$(ls -1 target/linux/mediatek/filogic/config-* | sort -V | tail -n 1)
 echo "  Target kernel config: ${KCFG}"
@@ -264,84 +257,69 @@ if [[ "$USE_SECRETS" -eq 1 ]]; then
 		exit 1
 	fi
 	echo "  Merging private local overlay from ${SECRETS_DIR}..."
-	mkdir -p files/root/.ssh files/etc/ssh files/etc/mosquitto files/etc/samba files/usr/share/bpi-r3
+	mkdir -p files/root/.ssh files/etc/ssh files/etc/samba files/usr/share/bpi-r3
 
 	[[ -f "${SECRETS_DIR}/root/.ssh/authorized_keys" ]] && cp -a "${SECRETS_DIR}/root/.ssh/authorized_keys" files/root/.ssh/authorized_keys
 	for k in ssh_host_ed25519_key ssh_host_ed25519_key.pub ssh_host_rsa_key ssh_host_rsa_key.pub; do
 		[[ -f "${SECRETS_DIR}/etc/ssh/${k}" ]] && cp -a "${SECRETS_DIR}/etc/ssh/${k}" "files/etc/ssh/${k}"
 	done
-	[[ -f "${SECRETS_DIR}/etc/mosquitto/passwd" ]] && cp -a "${SECRETS_DIR}/etc/mosquitto/passwd" files/etc/mosquitto/passwd
 	[[ -f "${SECRETS_DIR}/etc/samba/smbpasswd" ]] && cp -a "${SECRETS_DIR}/etc/samba/smbpasswd" files/etc/samba/smbpasswd
 	[[ -f "${SECRETS_DIR}/etc/samba/secrets.tdb" ]] && cp -a "${SECRETS_DIR}/etc/samba/secrets.tdb" files/etc/samba/secrets.tdb
 	[[ -f "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" ]] && cp -a "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" files/usr/share/bpi-r3/root.shadow.hash
-
-	if [[ -f "${SECRETS_DIR}/etc/adguardhome/users.yaml" ]]; then
-		python3 - "files/etc/adguardhome/adguardhome.yaml" "${SECRETS_DIR}/etc/adguardhome/users.yaml" << 'PY_AGH'
-import sys, re
-yaml_path, users_path = sys.argv[1], sys.argv[2]
-yaml_txt = open(yaml_path, 'r', encoding='utf-8').read()
-users_txt = open(users_path, 'r', encoding='utf-8').read().rstrip('\n') + '\n'
-new_txt, n = re.subn(r'^users:\s*\[\]\s*\n', users_txt, yaml_txt, count=1, flags=re.M)
-if n != 1:
-    sys.exit("ERROR: Failed to inject users.yaml into adguardhome.yaml (missing 'users: []' placeholder)")
-with open(yaml_path, 'w', encoding='utf-8') as f:
-    f.write(new_txt)
-print("  Injected AdGuard Home credentials into files/etc/adguardhome/adguardhome.yaml")
-PY_AGH
-	fi
 fi
 
 mkdir -p files/root/.ssh
 chmod 750 files/root
 chmod 700 files/root/.ssh
 [[ -f files/root/.ssh/authorized_keys ]] && chmod 600 files/root/.ssh/authorized_keys
-chmod 700 files/etc/adguardhome 2>/dev/null || true
-[[ -f files/etc/adguardhome/adguardhome.yaml ]] && chmod 600 files/etc/adguardhome/adguardhome.yaml
-[[ -f files/etc/mosquitto/passwd ]] && chmod 600 files/etc/mosquitto/passwd
 [[ -f files/etc/samba/smbpasswd ]] && chmod 600 files/etc/samba/smbpasswd
 [[ -f files/etc/samba/secrets.tdb ]] && chmod 600 files/etc/samba/secrets.tdb
 [[ -f files/usr/share/bpi-r3/root.shadow.hash ]] && chmod 600 files/usr/share/bpi-r3/root.shadow.hash
 for k in files/etc/ssh/ssh_host_*_key; do [[ -f "$k" ]] && chmod 600 "$k"; done
 for k in files/etc/ssh/ssh_host_*_key.pub; do [[ -f "$k" ]] && chmod 644 "$k"; done
 chmod 755 files/etc/uci-defaults/* files/etc/init.d/* files/etc/hotplug.d/iface/* files/usr/local/bin/*.sh 2>/dev/null || true
+chmod 644 files/lib/upgrade/*.sh 2>/dev/null || true
 
 # ------------------------------------------------------------------------------
-# 5. Expand minimal seed diffconfig & validate exclusions
+# 5. Expand minimal seed diffconfig & strictly enforce config/packages.json
 # ------------------------------------------------------------------------------
 echo "[5/8] Expanding seed config & verifying package exclusions..."
 cp -f "$SEED_CFG" .config
 make defconfig
 
-for excl in \
-	CONFIG_TARGET_ROOTFS_INITRAMFS \
-	CONFIG_PACKAGE_dropbear \
-	CONFIG_PACKAGE_dnsmasq \
-	CONFIG_PACKAGE_https-dns-proxy \
-	CONFIG_PACKAGE_luci-app-https-dns-proxy \
-	CONFIG_PACKAGE_collectd \
-	CONFIG_PACKAGE_luci-app-statistics \
-	CONFIG_PACKAGE_rrdtool1 \
-	CONFIG_PACKAGE_librrd1 \
-	CONFIG_PACKAGE_kmod-mt7915e \
-	CONFIG_PACKAGE_kmod-mt7986-firmware \
-	CONFIG_PACKAGE_kmod-mac80211 \
-	CONFIG_PACKAGE_kmod-cfg80211 \
-	CONFIG_PACKAGE_wpad-basic-mbedtls \
-	CONFIG_PACKAGE_hostapd-common \
-	CONFIG_PACKAGE_iw \
-	CONFIG_PACKAGE_wifi-scripts \
-	CONFIG_PACKAGE_wireless-regdb; do
+EXCL_LIST=(
+	CONFIG_TARGET_ROOTFS_INITRAMFS
+	CONFIG_DRIVER_11AC_SUPPORT
+	CONFIG_DRIVER_11AX_SUPPORT
+)
+if [[ -f "$PKG_JSON" ]]; then
+	while IFS= read -r pkg; do
+		[[ -n "$pkg" ]] && EXCL_LIST+=("CONFIG_PACKAGE_${pkg}")
+	done < <(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('\n'.join(d['packages']['excluded']))" "$PKG_JSON")
+fi
+
+for excl in "${EXCL_LIST[@]}"; do
 	sed -i "s/^${excl}=y/# ${excl} is not set/" .config
 done
 make defconfig
 
-for check_excl in CONFIG_PACKAGE_dropbear CONFIG_PACKAGE_collectd CONFIG_PACKAGE_luci-app-statistics CONFIG_PACKAGE_https-dns-proxy CONFIG_PACKAGE_kmod-mt7915e; do
-	if grep -q "^${check_excl}=y" .config; then
-		echo "ERROR: Forbidden package ${check_excl} is still enabled after defconfig!" >&2
-		exit 1
+# Second pass in case defconfig re-enabled a default-y wireless/target package
+for excl in "${EXCL_LIST[@]}"; do
+	sed -i "s/^${excl}=y/# ${excl} is not set/" .config
+done
+make defconfig
+
+FAILED_EXCL=0
+for excl in "${EXCL_LIST[@]}"; do
+	if grep -q "^${excl}=y" .config; then
+		echo "ERROR: Excluded symbol ${excl} is still enabled after defconfig!" >&2
+		FAILED_EXCL=1
 	fi
 done
-echo "  Config expanded and verified cleanly."
+if [[ "$FAILED_EXCL" -ne 0 ]]; then
+	exit 1
+fi
+echo "  Config expanded and all ${#EXCL_LIST[@]} exclusions verified cleanly."
 
 # ------------------------------------------------------------------------------
 # 6. Download sources & compile from scratch
@@ -366,9 +344,9 @@ BUILD_END=$(date +%s)
 echo "  Compilation finished in $(( (BUILD_END - BUILD_START) / 60 ))m $(( (BUILD_END - BUILD_START) % 60 ))s."
 
 # ------------------------------------------------------------------------------
-# 7. Package lean Native NVMe FIT (.itb) & release bundle
+# 7. Package lean Native NVMe FIT (.itb), NVMe sysupgrade bundle (.tar) & release artifacts
 # ------------------------------------------------------------------------------
-echo "[8/8] Packing Native NVMe FIT (.itb) & generating release artifacts..."
+echo "[8/8] Packing Native NVMe FIT (.itb), NVMe sysupgrade bundle & generating release artifacts..."
 mkdir -p "$REL_DIR"
 
 LINUX_DIR="${WORKTREE}/build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic"
@@ -482,32 +460,80 @@ cp -a .config "${REL_DIR}/full.config"
 cp -a "$KCFG" "${REL_DIR}/kernel.config"
 ./scripts/diffconfig.sh > "${REL_DIR}/diffconfig.actual"
 
+# Export full sorted installed package manifest from rootfs
+ROOTFS_TAR="${REL_DIR}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"
+tar -xzOf "$ROOTFS_TAR" ./lib/apk/db/installed \
+	| awk '/^P:/{p=substr($0,3)} /^V:/{v=substr($0,3); print p " - " v}' \
+	| LC_ALL=C sort > "${REL_DIR}/packages.manifest"
+
+# Build LuCI & CLI compatible Native NVMe sysupgrade bundle with OpenWrt fwtool metadata
+NVME_SYSUPG_NAME="openwrt-${VER}-mediatek-filogic-bananapi_bpi-r3-nvme-sysupgrade.tar"
+NVME_SYSUPG_PATH="${REL_DIR}/${NVME_SYSUPG_NAME}"
+SQUASHFS_SYSUPG="${REL_DIR}/openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb"
+HOST_FWTOOL="${WORKTREE}/staging_dir/host/bin/fwtool"
+
+BUNDLE_TMP=$(mktemp -d)
+trap 'rm -rf "$BUNDLE_TMP"' EXIT
+mkdir -p "${BUNDLE_TMP}/nvme-sysupgrade"
+cp -a "${REL_DIR}/openwrt-bpi-r3-nvme.itb" "${BUNDLE_TMP}/nvme-sysupgrade/openwrt-bpi-r3-nvme.itb"
+cp -a "$ROOTFS_TAR" "${BUNDLE_TMP}/nvme-sysupgrade/rootfs.tar.gz"
+cp -a "${REL_DIR}/uEnv.txt" "${BUNDLE_TMP}/nvme-sysupgrade/uEnv.txt"
+(
+	cd "${BUNDLE_TMP}/nvme-sysupgrade"
+	sha256sum openwrt-bpi-r3-nvme.itb rootfs.tar.gz uEnv.txt > SHA256SUMS
+)
+tar --sort=name --owner=0 --group=0 --numeric-owner -cf "$NVME_SYSUPG_PATH" -C "$BUNDLE_TMP" nvme-sysupgrade
+
+if [[ -x "$HOST_FWTOOL" && -f "$SQUASHFS_SYSUPG" ]]; then
+	"$HOST_FWTOOL" -i "${BUNDLE_TMP}/sysupgrade.meta" "$SQUASHFS_SYSUPG"
+	"$HOST_FWTOOL" -I "${BUNDLE_TMP}/sysupgrade.meta" "$NVME_SYSUPG_PATH"
+	echo "  Embedded OpenWrt fwtool metadata into ${NVME_SYSUPG_NAME}:"
+	cat "${BUNDLE_TMP}/sysupgrade.meta"
+	echo ""
+else
+	echo "ERROR: Host fwtool (${HOST_FWTOOL}) or squashfs sysupgrade image missing; cannot stamp NVMe sysupgrade metadata!" >&2
+	exit 1
+fi
+
 {
 	echo "built_at=$(date -Iseconds)"
 	echo "openwrt_tag=${TAG}"
 	echo "openwrt_commit=$(git rev-parse HEAD)"
+	echo "openwrt_commit_subject=$(git log -1 --format=%s)"
+	echo "kernel_config=${KVER_LABEL}"
 	echo "feed_branch=${FEED_BRANCH}"
+	echo "baked_packages=$(wc -l < "${REL_DIR}/packages.manifest")"
 	for fd in feeds/packages feeds/luci feeds/routing feeds/telephony feeds/video; do
 		[[ -d "${fd}/.git" ]] && echo "${fd}=$(git -C "$fd" rev-parse HEAD) ($(git -C "$fd" log -1 --format=%s))"
 	done
 } > "${REL_DIR}/build-provenance.txt"
 
-(cd "$REL_DIR" && sha256sum openwrt-bpi-r3-nvme.itb openwrt-mediatek-filogic-bananapi_bpi-r3-* uEnv.txt > SHA256SUMS)
+(
+	cd "$REL_DIR"
+	sha256sum \
+		"$NVME_SYSUPG_NAME" \
+		openwrt-bpi-r3-nvme.itb \
+		openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz \
+		openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb \
+		openwrt-mediatek-filogic-bananapi_bpi-r3-sdcard.img.gz \
+		uEnv.txt \
+		packages.manifest \
+		build-provenance.txt \
+		diffconfig.actual \
+		kernel.config > SHA256SUMS
+)
+
 if [[ -z "$OUTPUT_DIR" ]]; then
 	ln -sfn "$REL_DIR" "${REPO_DIR}/releases/latest"
 fi
 
-if [[ "$UPDATE_REPO_CONFIG" -eq 1 ]]; then
-	cp -f .config "${REPO_DIR}/config/full-${TAG#v}.config"
-fi
-
 AUDIT_FLAG="--expect-secrets"
 [[ "$USE_SECRETS" -eq 0 ]] && AUDIT_FLAG="--expect-no-secrets"
-"${REPO_DIR}/scripts/audit-image.sh" "$REL_DIR" "$AUDIT_FLAG"
+FWTOOL_BIN="$HOST_FWTOOL" "${REPO_DIR}/scripts/audit-image.sh" "$REL_DIR" "$AUDIT_FLAG"
 
 echo ""
 echo "=== CCACHE STATS ==="
 CCACHE_DIR="$CCACHE_DIR" ccache -s | grep -E "Hits:|Misses:|Cache size" || true
 echo ""
 echo "=== BUILD COMPLETE: ${REL_DIR} ==="
-ls -lh "${REL_DIR}/openwrt-bpi-r3-nvme.itb" "${REL_DIR}/openwrt-mediatek-filogic-bananapi_bpi-r3-rootfs.tar.gz"
+ls -lh "$NVME_SYSUPG_PATH" "${REL_DIR}/openwrt-bpi-r3-nvme.itb" "$ROOTFS_TAR"

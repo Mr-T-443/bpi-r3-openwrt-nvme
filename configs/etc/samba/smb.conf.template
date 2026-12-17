@@ -46,7 +46,7 @@
 	strict sync = no
 	sync always = no
 
-	# Consistent shared group ownership for NAS + Aria2 seamless R/W
+	# Consistent shared group ownership for NAS clients
 	force group = +nas
 
 	# Disable unused printer/spooler subsystems & core dumps

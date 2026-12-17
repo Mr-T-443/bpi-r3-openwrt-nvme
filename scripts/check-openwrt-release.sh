@@ -2,9 +2,9 @@
 # ==============================================================================
 # Banana Pi BPI-R3 — Upstream Stable OpenWrt Release Detector & Deduplicator
 # ==============================================================================
-# Queries upstream OpenWrt tags, filters strictly for stable releases (vX.Y.Z —
-# never SNAPSHOT or -rc*), checks whether a GitHub Release already exists for
-# that tag, and emits outputs for GitHub Actions or local CLI checks.
+# Queries official upstream OpenWrt releases, filters strictly for stable releases
+# (vX.Y.Z — never SNAPSHOT, prereleases, or -rc*), checks whether a GitHub Release
+# already exists for that tag, and emits outputs for GitHub Actions or local CLI.
 #
 # Usage:
 #   ./scripts/check-openwrt-release.sh
@@ -21,6 +21,7 @@ STABLE_REGEX='^v[0-9]+\.[0-9]+\.[0-9]+$'
 FORCE=0
 GH_OUTPUT=""
 
+VERSIONS_JSON_URL="https://downloads.openwrt.org/.versions.json"
 PRIMARY_URL="https://git.openwrt.org/openwrt/openwrt.git"
 FALLBACK_URL="https://github.com/openwrt/openwrt.git"
 
@@ -56,7 +57,7 @@ fetch_stable_tags() {
 	if raw=$(git ls-remote --tags --refs "$PRIMARY_URL" 2>/dev/null) && [[ -n "$raw" ]]; then
 		:
 	elif raw=$(git ls-remote --tags --refs "$FALLBACK_URL" 2>/dev/null) && [[ -n "$raw" ]]; then
-		echo "Notice: Fell back to mirror for upstream tag lookup." >&2
+		echo "Notice: Fell back to GitHub mirror for upstream tag lookup." >&2
 	else
 		echo "ERROR: Failed to fetch tags from upstream OpenWrt repositories." >&2
 		exit 1
@@ -65,6 +66,15 @@ fetch_stable_tags() {
 		| awk '{sub("refs/tags/", "", $2); print $2}' \
 		| grep -E "$STABLE_REGEX" \
 		| sort -V
+}
+
+fetch_official_stable_version() {
+	local ver=""
+	ver=$(curl -fsSL --retry 2 --connect-timeout 10 "$VERSIONS_JSON_URL" 2>/dev/null \
+		| python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('stable_version',''))" 2>/dev/null || true)
+	if [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		echo "v${ver}"
+	fi
 }
 
 if [[ -z "$GH_REPO" ]] && command -v gh >/dev/null 2>&1; then
@@ -88,10 +98,17 @@ if [[ -n "$REQUESTED_TAG" ]]; then
 	fi
 	TARGET_TAG="$REQUESTED_TAG"
 else
-	TARGET_TAG=$(printf '%s\n' "$STABLE_TAGS" | tail -n 1)
+	# Prefer officially announced downloads.openwrt.org stable_version when present in git tags
+	# (avoids racing partially-published upstream tags before mirrors & feeds settle).
+	OFFICIAL_TAG=$(fetch_official_stable_version || true)
+	if [[ -n "$OFFICIAL_TAG" ]] && printf '%s\n' "$STABLE_TAGS" | grep -qx "$OFFICIAL_TAG"; then
+		TARGET_TAG="$OFFICIAL_TAG"
+	else
+		TARGET_TAG=$(printf '%s\n' "$STABLE_TAGS" | tail -n 1)
+	fi
 fi
 
-# Enforce minimum supported version floor (never build legacy < v25.12.6)
+# Enforce minimum supported version floor (never build legacy < MIN_TAG)
 LOWEST=$(printf '%s\n%s\n' "$MIN_TAG" "$TARGET_TAG" | sort -V | head -n 1)
 if [[ "$LOWEST" != "$MIN_TAG" ]]; then
 	echo "ERROR: Target tag '${TARGET_TAG}' is older than minimum supported baseline '${MIN_TAG}'." >&2

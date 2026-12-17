@@ -1,6 +1,6 @@
 # Banana Pi BPI-R3 — Version-Agnostic Kernel Config Fragment
 # Applied idempotently by scripts/build-firmware.sh to target/linux/mediatek/filogic/config-*
-# Guarantees native NVMe boot (no initramfs), HWMON temps, zero CPU/PCIe/USB power-saving,
+# Guarantees native NVMe + ext4 boot (no initramfs), HWMON temps, zero CPU/PCIe/USB power-saving,
 # -O2 kernel performance optimization, and unattended crash-recovery & memory hardening.
 
 # Compiler Optimization: -O2 performance (explicitly override -Os)
@@ -35,8 +35,9 @@ CONFIG_PCIEASPM_PERFORMANCE=y
 # USB: disable global autosuspend
 CONFIG_USB_AUTOSUSPEND_DELAY=-1
 
-# NVMe: built directly into kernel image for root=/dev/nvme0n1p2 without initramfs
+# NVMe & ext4: built directly into kernel image for root=/dev/nvme0n1p2 without initramfs
 CONFIG_NVME_CORE=y
 CONFIG_BLK_DEV_NVME=y
 CONFIG_NVME_HWMON=y
 # CONFIG_NVME_MULTIPATH is not set
+CONFIG_EXT4_FS=y

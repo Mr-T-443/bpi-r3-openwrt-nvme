@@ -1,101 +1,93 @@
-# Banana Pi BPI-R3 Native NVMe OpenWrt 25.12.6 Stable — Firmware Project
+# Banana Pi BPI-R3 — Wired-Only Native NVMe OpenWrt Stable Firmware
 
-Self-contained, reproducible three-layer custom OpenWrt **v25.12.6 Stable** (`Linux 6.12`, `apk`, `openwrt-25.12` stable feeds) firmware project for the **Banana Pi BPI-R3** (`MT7986A`) booting **100% natively off an M.2 NVMe SSD** (`500 GB WD Blue SN550`):
-
-* **Zero eMMC/NAND runtime wear:** eMMC is read-only at cold boot via Frank-W NVMe U-Boot; `/` and `/boot` run natively on NVMe.
-* **Performance & Hardening Compiler Flags:** Compiled with `-O2 -pipe -mcpu=cortex-a53+crc+crypto`, `OPENSSL_OPTIMIZE_SPEED`, `ZLIB_OPTIMIZE_SPEED`, `-O2` kernel (`CC_OPTIMIZE_FOR_PERFORMANCE`), `STACKPROTECTOR_STRONG` (userspace + kernel), `FORTIFY_SOURCE=2`, Full `RELRO`, `INIT_STACK_ALL_ZERO`, `HARDENED_USERCOPY`, and `PANIC_ON_OOPS` (`5s` auto-reboot).
-* **Zero power-saving throttling:** CPU performance governor, PCIe ASPM performance, NVMe APST off, USB autosuspend off, Ethernet EEE off, NVMe `none` scheduler.
-* **Full OpenSSH (`server`, `client`, `sftp-server`):** Zero Dropbear; pre-authenticated via private local `~/.bpi-r3-secrets/` overlay at build time.
-* **AdGuard Home `1.0.1` + `dnsmasq-full` (`:5354`):** Parallel DoH3/DoH/DoT/DoQ upstreams (Cloudflare, Google, Quad9), DNSSEC validation, optimistic caching, `512 MiB` Go `GOMEMLIMIT`, per-client logs, Web UI `:8080`, persistent `/srv/data/adguardhome` (zero `https-dns-proxy`).
-* **High-performance Samba4 NAS:** `io_uring` + `sendfile` + `splice`, dual-stack IPv4/IPv6 on `br-lan`, `wsdd2` + Avahi `_smb._tcp`, Windows & Linux client scripts.
-* **Chrony NTS Time Server:** Optional DS1307/DS3231 RTC + outage-aware Monday reboot.
-* **IoT-optimized Mosquitto:** Dual-stack TCP `1883` + WebSockets `9001` + strict authentication + NVMe persistence.
-* **Lean Production Services:** WireGuard VPN + PBR, SQM CAKE + BBR, Aria2 + AriaNg, Wake-on-LAN (`etherwake` + `luci-app-wol`), `nlbwmon`, `vnstat2`, `cloudflared`, `ser2net`, `ttyd` (`@lan`), `btop`, and `ncdu`. Zero `collectd`/`rrdtool` and zero Wi-Fi stack bloat.
-
-> **Security & Network Safety:** WAN/PPPoE is left untouched on default DHCP. All passwords, hashes, and private keys live strictly outside Git in `/home/shuhaib/.bpi-r3-secrets/` (`chmod 700`) and are merged only at compile time.
+A self-maintaining, lightweight, production-ready custom OpenWrt **Stable** (`mediatek/filogic`, `bananapi_bpi-r3`) firmware distribution for the **Banana Pi BPI-R3** booting **100% natively from an M.2 NVMe SSD** with automated GitHub Actions builds whenever a new official stable OpenWrt release is published.
 
 ---
 
-## Three-Layer Reproducible Build
+## Core Architecture & Features
 
-```bash
-# Fresh clean build of v25.12.6 with local ~/.bpi-r3-secrets/ overlay + automated audit
-./scripts/build-firmware.sh --tag v25.12.6 --clean-worktree
+* **100% Native NVMe Storage (Zero Onboard Flash Wear):** Cold-boot bootloader (`BL2` + Frank-W NVMe `U-Boot FIP`) resides read-only on eMMC; `/boot` (`nvme0n1p1` FAT32 `BPI-BOOT`) and `/` (`nvme0n1p2` ext4 `BPI-ROOT`) run natively off NVMe with `CONFIG_NVME_CORE=y`, `CONFIG_BLK_DEV_NVME=y`, and `CONFIG_EXT4_FS=y` compiled into the kernel. Onboard eMMC, SPI-NAND, and SPI-NOR are never mounted or written during normal operation.
+* **Wired-Only, Hardware-Accelerated Networking:**
+  * Native **IPv4 + IPv6 dual-stack** (DHCPv4, DHCPv6, SLAAC, RA, RDNSS, IPv6 Prefix Delegation, permanent RFC 4193 ULA).
+  * Complete **PPPoE** support for IPv4 & IPv6 with WAN MSS clamping (`mtu_fix=1`) and Path MTU probing.
+  * Full **dual 2.5GbE SFP** support (`sfp1` WAN, `sfp2` LAN via `kmod-sfp`, `kmod-i2c-gpio`, and `ethtool` DOM/EEPROM inspection).
+  * **MediaTek PPE Hardware Flow Offloading** (`kmod-nft-offload`, `flow_offloading_hw=1`), EIP-197 hardware crypto (`kmod-crypto-hw-safexcel`), TCP BBR (`kmod-tcp-bbr`), and `irqbalance`.
+  * **Zero Wi-Fi Bloat:** All wireless drivers, radio firmware, WED Wi-Fi offload firmware (`mt7986-wo-firmware`), `wpad`, `hostapd`, `iw`, `wifi-scripts`, and `wireless-regdb` are completely excluded.
+* **DNS, DoH & mDNS:**
+  * `dnsmasq-full` on port `53` with DNSSEC validation and local `.lan` DHCP hostname resolution.
+  * `https-dns-proxy` + `luci-app-https-dns-proxy` providing dual-stack IPv4/IPv6 DNS-over-HTTPS (default Cloudflare + Quad9, configurable in LuCI) while keeping local `.lan` and `.local` resolution intact.
+  * `avahi-dbus-daemon` + `avahi-utils` for full RFC 6762/6763 `.local` mDNS & DNS-SD discovery over IPv4 and IPv6.
+* **Samba4 NAS & Time Sync:**
+  * `samba4-server` + `luci-app-samba4` + `wsdd2` (modern SMB2/SMB3 only, `io_uring`/VFS, authenticated `@nas` share on NVMe `/srv/share`, dual-stack IPv4+IPv6 LAN-only binding, Avahi `_smb._tcp` & Windows WS-Discovery).
+  * `chrony-nts` with persistent NVMe drift/NTS storage and dual-stack LAN NTP service.
+* **Full OpenSSH & Admin Tooling:** `openssh-server`, `openssh-client`, `openssh-sftp-server`, `rsync`, `ttyd` + `luci-app-ttyd`, `htop`, `lm-sensors`, `nvme-cli`, `smartmontools`, `fstrim`, `bind-dig`, `iperf3`, `mtr-nojson`, `tcpdump`, `curl`, `nano`, `pciutils`, `usbutils`, USB3/UAS + exFAT/VFAT/ext4 storage support.
+* **Hardening & Performance:** Built with `-O2 -pipe -mcpu=cortex-a53+crc+crypto`, `STACKPROTECTOR_STRONG`, `FORTIFY_SOURCE=2`, Full `RELRO`, `INIT_STACK_ALL_ZERO`, `HARDENED_USERCOPY`, `PANIC_ON_OOPS` (`5s` auto-reboot), and zero CPU/PCIe/USB/NVMe power-saving throttling.
 
-# Upgrade to a future stable OpenWrt release (e.g. v25.12.7)
-./scripts/build-firmware.sh --tag v25.12.7 --clean-worktree
+---
 
-# Public / sanitized build without private credentials
-./scripts/build-firmware.sh --no-secrets
+## Automated GitHub Actions Release Pipeline
+
+`.github/workflows/release-firmware.yml` runs daily at `04:00 UTC` (and supports manual `workflow_dispatch` with `tag`, `force_rebuild`, and `dry_run`):
+
+1. **Stable-Only Detection (`scripts/check-openwrt-release.sh`):** Monitors official upstream OpenWrt releases (`downloads.openwrt.org/.versions.json` + upstream git tags strictly matching `vX.Y.Z` — snapshots, release candidates, and prereleases are rejected).
+2. **Deduplication:** Skips automatically if a GitHub Release already exists for the latest stable tag.
+3. **Clean Reproducible Build (`scripts/build-firmware.sh --ci`):** Compiles sanitized public firmware (`--no-secrets`) directly from the official OpenWrt tag and matching release feed branch, enforcing all 99 selected packages and 40 exclusions in `config/packages.json`.
+4. **Automated Audit Gate (`scripts/audit-image.sh`):** Validates image size bounds, `SHA256SUMS`, FIT `.itb` structure, `fwtool` device metadata on the NVMe sysupgrade bundle, internal bundle checksums, all 99 selected packages, all 40 exclusions, kernel/compiler flags, POSIX `sh -n` syntax on overlay scripts, and zero leaked secrets. Failed builds are never published.
+5. **GitHub Releases Publishing:** Publishes `nvme-sysupgrade.tar`, `openwrt-bpi-r3-nvme.itb`, `rootfs.tar.gz`, `squashfs-sysupgrade.itb`, `sdcard.img.gz`, `uEnv.txt`, `packages.manifest`, `build-provenance.txt`, `diffconfig.actual`, `kernel.config`, `SHA256SUMS`, and upstream changelogs.
+
+---
+
+## Upgrading & Rollback
+
+### 1. LuCI Web Interface (In-Place NVMe Sysupgrade)
+1. Download `openwrt-<ver>-mediatek-filogic-bananapi_bpi-r3-nvme-sysupgrade.tar` and `SHA256SUMS` from GitHub Releases and verify `sha256sum -c SHA256SUMS`.
+2. In LuCI, navigate to **System → Backup / Flash Firmware → Flash new firmware image**.
+3. Upload the `nvme-sysupgrade.tar` bundle with **Keep settings** checked.
+4. The built-in `/lib/upgrade/zz-nvme-bpi-r3.sh` handler validates device metadata and internal SHA-256 checksums in RAM, backs up `/boot/openwrt-bpi-r3.itb` to `.itb.bak`, refreshes `/boot` and the OS rootfs on `/dev/nvme0n1p2` while preserving `/srv`, `/home`, `/data`, and all `/etc/sysupgrade.conf` settings (network, PPPoE, Samba, DoH, SSH keys), and reboots cleanly.
+
+### 2. On-Router CLI (Attended-Style GitHub Releases Updater)
+Stock OpenWrt Attended Sysupgrade (`owut` / `sysupgrade.openwrt.org`) is intentionally excluded because upstream ImageBuilder uses `CONFIG_NVME_CORE=m`, which cannot boot native NVMe rootfs. Instead, use the built-in GitHub Releases updater:
+
+```sh
+bpi-r3-upgrade.sh check                 # Check for a newer stable release
+bpi-r3-upgrade.sh list                  # List available releases (for upgrade or rollback)
+bpi-r3-upgrade.sh install               # Download latest, verify SHA-256, validate & sysupgrade
+bpi-r3-upgrade.sh install v25.12.6      # Install or roll back to a specific release tag
+bpi-r3-upgrade.sh rollback-kernel       # Restore /boot/openwrt-bpi-r3.itb.bak
 ```
 
-Artifacts and SHA-256 manifests are written to `releases/<tag>-<timestamp>/` (symlinked at `releases/latest`) and automatically verified by `scripts/audit-image.sh`.
+### 3. Direct CLI `sysupgrade` & Hardware Rescue
+* **Direct CLI:** `sysupgrade /tmp/openwrt-<ver>-mediatek-filogic-bananapi_bpi-r3-nvme-sysupgrade.tar`
+* **Hardware SPI-NAND Rescue:** Flip DIP switches to `A=1, B=0, C=1, D=0` and run `./upgrade-nvme-router.sh --upgrade-nvme-ssh root@192.168.1.1 keep` (see `docs/06-UPGRADES-MIGRATION-AND-RECOVERY.md`).
 
 ---
 
-## Automated GitHub Actions Releases
-
-`.github/workflows/release-firmware.yml` checks upstream OpenWrt daily (`04:00 UTC`) via `scripts/check-openwrt-release.sh`:
-* Tracks **stable releases only** (`vX.Y.Z` — ignores `SNAPSHOT` and `-rc*` tags).
-* Skips automatically if a GitHub Release already exists for the latest stable tag (zero duplicate builds).
-* Compiles sanitized public images (`--ci` / `--no-secrets`), enforces `scripts/audit-image.sh --expect-no-secrets` as a hard gate, and publishes verified artifacts + `SHA256SUMS` under GitHub Releases.
-* Supports manual `workflow_dispatch` runs with optional `tag`, `force_rebuild`, and `dry_run` inputs.
-
----
-
-## Project Directory Layout
+## Repository Layout
 
 | Path | Purpose |
 |---|---|
-| `README.md` | Master index & quick-reference cheat sheet (this file) |
-| `SUMMARY.md` | Comprehensive technical handover (verified state, architecture, gotchas, pending tasks) |
-| `scripts/build-firmware.sh` | Three-layer reproducible OpenWrt builder (disposable worktree + public blueprint + local secrets overlay) |
-| `scripts/audit-image.sh` | Automated post-build audit (artifacts, FIT `.itb`, packages, exclusions, `-O2`/hardening flags, permissions, secrets) |
-| `scripts/check-openwrt-release.sh` | Upstream stable-only OpenWrt tag detector (`vX.Y.Z`) and GitHub Release deduplication guard |
-| `.github/workflows/release-firmware.yml` | Automated daily GitHub Actions workflow to detect, build, audit, and publish stable firmware releases |
-| `config/diffconfig-25.12.6` | Audited minimal OpenWrt `.config` seed (`-O2`, hardening, zero `collectd`/`dropbear`/`https-dns-proxy`/Wi-Fi) |
-| `config/kernel-nvme-perf.fragment` | Version-agnostic kernel config fragment (built-in NVMe, `-O2`, hardening, zero power-save) |
-| `configs/` | Public `files/` rootfs overlay (scrubbed of credentials & private keys) |
-| `docs/01`–`07*.md` | Detailed guides covering build, kernel/packages, DNS/Chrony, WireGuard/MQTT, hardware/factory reset, upgrades, and Samba/Aria2/WoL |
-| `client-scripts/` | Windows PowerShell & Linux `systemd` SMB3 client mount scripts |
+| `config/packages.json` | Canonical machine-readable package manifest (99 selected, 40 excluded) |
+| `config/diffconfig-25.12.6` | Reproducible OpenWrt `.config` seed aligned with `config/packages.json` |
+| `config/kernel-nvme-perf.fragment` | Version-agnostic kernel config fragment (built-in NVMe + ext4, `-O2`, hardening, zero power-save) |
+| `configs/` | Public rootfs `files/` overlay (NVMe sysupgrade hook, baseline scripts, DoH, Samba4, Avahi, Chrony, OpenSSH, sysctl) |
+| `.github/workflows/release-firmware.yml` | Automated daily stable release detection, build, audit, and GitHub Release publication |
+| `scripts/check-openwrt-release.sh` | Stable-only OpenWrt release detector (`vX.Y.Z`) & duplicate-release guard |
+| `scripts/build-firmware.sh` | Three-layer reproducible firmware builder + NVMe sysupgrade bundler |
+| `scripts/audit-image.sh` | Hard-gate post-build verifier (sizes, checksums, `fwtool` metadata, 99/40 package checks, syntax, secrets) |
 | `uEnv.txt` | U-Boot Native NVMe boot environment |
-| `mt7986a-bananapi-bpi-r3-pps-sqw.dtso` | Optional 1 Hz PPS-GPIO Device Tree overlay for DS1307/DS3231 SQW |
-| `rebuild-all.sh` | Compatibility wrapper forwarding to `scripts/build-firmware.sh` |
-| `setup-nvme-and-flash.sh` | Initial NVMe partitioning/install & eMMC bootloader flash |
-| `upgrade-nvme-router.sh` | Backups, live `/boot` `.itb` upgrades, `apk` upgrades, and clean SSH major-version refreshes (prefers `releases/latest/`) |
-| `verify-ntp.py` | Upstream NTS / NTP server latency & reachability verifier |
+| `setup-nvme-and-flash.sh` | Initial NVMe partitioning/provisioning & eMMC bootloader flashing |
+| `upgrade-nvme-router.sh` | Host-side backup, live NVMe sysupgrade, kernel update, and SPI-NAND rescue swap helper |
+| `client-scripts/` | Windows PowerShell & Linux `systemd` SMB3 client mount scripts |
+| `docs/` | Detailed architecture, networking, storage, upgrade, and recovery documentation |
 
 ---
 
-## On-Router Management Commands (`/usr/local/bin/`)
+## On-Router Utilities (`/usr/local/bin/`)
 
-| Command on `bpir3` | Purpose |
+| Command | Purpose |
 |---|---|
-| `bpi-r3-dns-check.sh` | Verifies AdGuard Home (`:53`), `dnsmasq-full` (`:5354`), DNSSEC `AD`/`SERVFAIL`, ad blocking, cache latency, and `.lan` resolution |
-| `bpi-r3-wg.sh` | Manages WireGuard Server (`server-init`, `server-add-peer` + QR code) and Client (`client-import`, `status`) |
-| `bpi-r3-wol.sh` | Wake-on-LAN helper (`list`, `add <name> <MAC>`, `wake <name|MAC>`) integrated with LuCI |
-| `bpi-r3-hwctl.sh` | Controls PWM fan (`fan full|high|med|low|off`), 26-pin `PWM1`, GPIO lines, LEDs, and prints SoC/NVMe temps |
-| `bpi-r3-factory-reset.sh` | Safe native-NVMe factory reset preserving SSH keys, `root` password, Samba/MQTT/AGH auth, and `/srv` data |
-| `bpi-r3-bsnl-sqm.sh` | Optional helper to activate BSNL FTTH dual-stack PPPoE + SQM CAKE `diffserv4` |
-| `bpi-r3-rtc-sync.sh` | Syncs Chrony-disciplined UTC time to hardware RTC (safely skips if no RTC attached) |
-| `bpi-r3-pppoe-redial.sh` | Daily 6:00 AM PPPoE redial (auto-skips if WAN is not `pppoe`) |
-| `bpi-r3-safe-reboot.sh` | Outage-aware weekly Monday 6:00 AM reboot (auto-delays during ISP outages to preserve Chrony time) |
-
----
-
-## Quick Verification After Any Boot or Upgrade
-
-```bash
-ssh root@192.168.1.1 '
-  uname -a
-  cat /etc/openwrt_release | grep DESCRIPTION
-  df -h / /boot
-  mount | grep -E "mmcblk0|ubi" || echo "ZERO_FLASH_WEAR_OK"
-  bpi-r3-dns-check.sh
-  bpi-r3-hwctl.sh status
-  bpi-r3-wol.sh list
-  testparm -s 2>&1 | grep -E "interfaces|vfs objects|valid users"
-  chronyc tracking | grep -E "Reference ID|Stratum|RMS offset"
-  mosquitto_pub -h bpir3.lan -u <YOUR_MQTT_USER> -P "<YOUR_MQTT_PASSWORD>" -t test/ping -m ok && echo "MQTT_OK"
-'
-```
+| `bpi-r3-upgrade.sh` | Check, install, or roll back verified GitHub Releases via native NVMe `sysupgrade` |
+| `bpi-r3-dns-check.sh` | Verify `dnsmasq-full`, `https-dns-proxy` (DoH), DNSSEC, `.lan` hostnames, and Avahi `.local` mDNS |
+| `bpi-r3-factory-reset.sh` | Safe native-NVMe factory reset preserving `ubootenv`, SSH keys, `root` password, Samba auth, and `/srv` |
+| `bpi-r3-pppoe-redial.sh` | Optional clean dual-stack PPPoE redial helper (auto-skips if WAN is not PPPoE) |
+| `bpi-r3-safe-reboot.sh` | Outage-aware safe reboot preserving Chrony time & `/etc/sysfixtime.stamp` |

@@ -1,7 +1,8 @@
 #!/bin/sh
 # First-boot initialization for Banana Pi BPI-R3 Native NVMe OpenWrt Stable
-# 1. Snapshots pristine factory /etc/config & golden service/auth files for bpi-r3-factory-reset.sh
-# 2. Applies the clean reusable baseline (WAN/PPPoE untouched)
+# - On fresh install / factory reset: snapshots pristine defaults and applies clean baseline.
+# - On sysupgrade with preserved config (/etc/.bpi-r3-upgraded): preserves ALL user settings
+#   and only enforces safe structural/permission invariants.
 
 mkdir -p /usr/share/bpi-r3
 
@@ -13,22 +14,15 @@ if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
 	GOLDEN_LIST=""
 	for f in \
 		etc/chrony/chrony.conf \
-		etc/mosquitto/mosquitto.conf \
-		etc/mosquitto/passwd \
 		etc/samba/smb.conf.template \
 		etc/samba/smbpasswd \
 		etc/samba/secrets.tdb \
 		etc/config/samba4 \
-		etc/config/aria2 \
-		etc/config/etherwake \
-		etc/config/adguardhome \
+		etc/config/https-dns-proxy \
 		etc/config/ttyd \
 		etc/config/chrony \
-		etc/config/mosquitto \
-		etc/adguardhome/adguardhome.yaml \
 		etc/hotplug.d/iface/95-samba4-ipv6 \
 		etc/avahi/avahi-daemon.conf \
-		etc/avahi/services/mqtt.service \
 		etc/avahi/services/ntp.service \
 		etc/ssh/sshd_config \
 		etc/ssh/ssh_host_ed25519_key \
@@ -37,8 +31,7 @@ if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
 		etc/ssh/ssh_host_rsa_key.pub \
 		root/.ssh/authorized_keys \
 		etc/sysctl.d/99-bpi-r3-opt.conf \
-		etc/crontabs/root \
-		usr/share/nftables.d/ruleset-post/90-dscp-qos.nft; do
+		etc/crontabs/root; do
 		[ -e "/${f}" ] && GOLDEN_LIST="${GOLDEN_LIST} ${f}"
 	done
 	# shellcheck disable=SC2086
@@ -46,5 +39,10 @@ if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
 	chmod 600 /usr/share/bpi-r3/golden-files.tar.gz
 fi
 
-/usr/local/bin/bpi-r3-apply-baseline.sh
+if [ -f /etc/.bpi-r3-upgraded ]; then
+	/usr/local/bin/bpi-r3-apply-baseline.sh --upgrade-safe
+	rm -f /etc/.bpi-r3-upgraded
+else
+	/usr/local/bin/bpi-r3-apply-baseline.sh
+fi
 exit 0
