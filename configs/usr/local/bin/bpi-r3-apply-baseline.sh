@@ -168,6 +168,16 @@ uci set firewall.@defaults[0].flow_offloading_hw='1'
 for zone in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p"); do
 	uci set firewall.${zone}.mtu_fix='1'
 done
+# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to sync time from local Chrony (UDP/123)
+uci -q delete firewall.sfp_onu_ntp || true
+uci set firewall.sfp_onu_ntp=rule
+uci set firewall.sfp_onu_ntp.name='Allow-SFP-ONU-NTP'
+uci set firewall.sfp_onu_ntp.src='wan'
+uci set firewall.sfp_onu_ntp.src_ip='192.168.0.1'
+uci set firewall.sfp_onu_ntp.dest_port='123'
+uci set firewall.sfp_onu_ntp.proto='udp'
+uci set firewall.sfp_onu_ntp.target='ACCEPT'
+
 uci commit firewall
 
 # 6. Enable irqbalance
