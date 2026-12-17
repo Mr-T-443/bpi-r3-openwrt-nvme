@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# Prevent cold-boot DNSSEC + Chrony-NTS deadlock on RTC-less Banana Pi BPI-R3.
+# Runs right before dnsmasq (START=19). Until chrony.ntp-hotplug confirms NTP sync
+# (/var/state/dnsmasqsec), allows dnsmasq-full to validate DNSSEC signatures without
+# rejecting stale RTC timestamps so chronyd & https-dns-proxy can bootstrap cleanly.
+
+START=18
+
+start() {
+	mkdir -p /tmp/dnsmasq.d
+	if [ ! -f /var/state/dnsmasqsec ]; then
+		echo "dnssec-no-timecheck" > /tmp/dnsmasq.d/00-boot-notimecheck.conf
+	else
+		rm -f /tmp/dnsmasq.d/00-boot-notimecheck.conf
+	fi
+}

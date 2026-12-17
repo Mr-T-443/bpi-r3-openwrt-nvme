@@ -1,0 +1,7 @@
+#!/bin/sh
+# Once Chrony achieves NTP stratum lock, remove the temporary cold-boot
+# dnssec-no-timecheck override so future dnsmasq restarts keep strict
+# DNSSEC RRSIG timestamp validation active (dnsmasqsec.hotplug sends SIGINT).
+
+[ "$ACTION" = "stratum" ] || exit 0
+rm -f /tmp/dnsmasq.d/00-boot-notimecheck.conf

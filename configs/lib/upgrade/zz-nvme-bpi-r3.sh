@@ -8,14 +8,25 @@ nvme_bpi_r3_active() {
 }
 
 if nvme_bpi_r3_active; then
-	RAMFS_COPY_BIN="${RAMFS_COPY_BIN} /usr/bin/sha256sum /usr/sbin/blkid /bin/tar /usr/bin/tar"
+	RAMFS_COPY_BIN="${RAMFS_COPY_BIN} sha256sum blkid tar /usr/libexec/tar-gnu zcat"
 
 	nvme_extract_stream() {
 		local img="$1"
-		if fwtool -q -i /dev/null "$img" 2>/dev/null; then
+		if fwtool -q -s /dev/null "$img" 2>/dev/null; then
+			fwtool -q -T -s /dev/null "$img" | fwtool -q -T -i /dev/null -
+		elif fwtool -q -i /dev/null "$img" 2>/dev/null; then
 			fwtool -q -T -i /dev/null "$img"
 		else
 			cat "$img"
+		fi
+	}
+
+	nvme_extract_tar_gz() {
+		local archive="$1" dest="$2"
+		if tar --version 2>/dev/null | grep -qi 'gnu'; then
+			zcat "$archive" | tar --numeric-owner -xpf - -C "$dest"
+		else
+			zcat "$archive" | tar -xpf - -C "$dest"
 		fi
 	}
 
@@ -62,6 +73,7 @@ if nvme_bpi_r3_active; then
 		local mnt_boot="/tmp/nvme-boot"
 		local mnt_root="/tmp/nvme-root"
 
+		rm -f /tmp/nvme-upgrade.ok
 		v "NVMe sysupgrade: staging and verifying firmware bundle in RAM..."
 		rm -rf "$stage" "$mnt_boot" "$mnt_root"
 		mkdir -p "$stage" "$mnt_boot" "$mnt_root"
@@ -85,15 +97,23 @@ if nvme_bpi_r3_active; then
 		umount /dev/nvme0n1p1 2>/dev/null || true
 		umount /dev/nvme0n1p2 2>/dev/null || true
 
-		mount /dev/nvme0n1p1 "$mnt_boot" || {
+		mount -o rw /dev/nvme0n1p1 "$mnt_boot" || {
 			v "ERROR: Failed to mount /dev/nvme0n1p1 (BPI-BOOT)"
 			return 1
 		}
-		mount /dev/nvme0n1p2 "$mnt_root" || {
+		mount -o rw /dev/nvme0n1p2 "$mnt_root" || {
 			v "ERROR: Failed to mount /dev/nvme0n1p2 (BPI-ROOT)"
 			umount "$mnt_boot" 2>/dev/null || true
 			return 1
 		}
+
+		# Guard against residual read-only superblock after switch_to_ramfs remount,ro + lazy umount
+		mount -o remount,rw "$mnt_root" 2>/dev/null || true
+		if ! (touch "${mnt_root}/.nvme-rw-check" && rm -f "${mnt_root}/.nvme-rw-check"); then
+			v "ERROR: /dev/nvme0n1p2 is not writable — aborting before touching NVMe!"
+			umount "$mnt_root" "$mnt_boot" 2>/dev/null || true
+			return 1
+		fi
 
 		v "NVMe sysupgrade: updating /boot kernel FIT image (preserving .itb.bak rollback)..."
 		[ -f "${mnt_boot}/openwrt-bpi-r3.itb" ] && cp -f "${mnt_boot}/openwrt-bpi-r3.itb" "${mnt_boot}/openwrt-bpi-r3.itb.bak"
@@ -114,23 +134,27 @@ if nvme_bpi_r3_active; then
 		sync
 		umount "$mnt_boot"
 
+		# Preserve board ubootenv config even on clean (sysupgrade -n) installs
+		[ -f "${mnt_root}/etc/config/ubootenv" ] && cp -a "${mnt_root}/etc/config/ubootenv" /tmp/nvme-ubootenv.save
+
 		v "NVMe sysupgrade: replacing OS rootfs on BPI-ROOT (preserving /srv, /home, /data)..."
 		find "$mnt_root" -mindepth 1 -maxdepth 1 \
 			! -name 'lost+found' ! -name 'srv' ! -name 'home' ! -name 'data' \
 			-exec rm -rf {} +
 
-		if tar --version 2>/dev/null | grep -qi 'gnu'; then
-			tar --numeric-owner -xzpf "${stage}/nvme-sysupgrade/rootfs.tar.gz" -C "$mnt_root"
-		else
-			tar -xzpf "${stage}/nvme-sysupgrade/rootfs.tar.gz" -C "$mnt_root"
-		fi
+		nvme_extract_tar_gz "${stage}/nvme-sysupgrade/rootfs.tar.gz" "$mnt_root"
 		mkdir -p "${mnt_root}/boot" "${mnt_root}/srv/share"
+		if [ -f /tmp/nvme-ubootenv.save ] && [ ! -f "${mnt_root}/etc/config/ubootenv" ]; then
+			mkdir -p "${mnt_root}/etc/config"
+			cp -a /tmp/nvme-ubootenv.save "${mnt_root}/etc/config/ubootenv"
+		fi
+		rm -f /tmp/nvme-ubootenv.save
 
 		# Keep current wall clock monotonic via sysfixtime across reboot
 		touch "${mnt_root}/etc/sysfixtime.stamp"
 		sync
+		touch /tmp/nvme-upgrade.ok
 
-		# Leave $mnt_root mounted only if platform_copy_config will run next; otherwise unmount cleanly
 		if [ -z "$UPGRADE_BACKUP" ]; then
 			umount "$mnt_root" 2>/dev/null || true
 			rm -rf "$stage"
@@ -139,23 +163,24 @@ if nvme_bpi_r3_active; then
 
 	platform_copy_config() {
 		local mnt_root="/tmp/nvme-root"
+		if [ ! -f /tmp/nvme-upgrade.ok ]; then
+			v "NVMe sysupgrade did not complete; skipping config restore."
+			return 0
+		fi
 		if [ -n "$UPGRADE_BACKUP" ] && [ -f "$UPGRADE_BACKUP" ]; then
 			v "NVMe sysupgrade: restoring preserved configuration backup..."
 			mkdir -p "$mnt_root"
 			if ! grep -q " ${mnt_root} " /proc/mounts 2>/dev/null; then
-				mount /dev/nvme0n1p2 "$mnt_root" || return 1
+				mount -o rw /dev/nvme0n1p2 "$mnt_root" || return 1
+				mount -o remount,rw "$mnt_root" 2>/dev/null || true
 			fi
-			if tar --version 2>/dev/null | grep -qi 'gnu'; then
-				tar --numeric-owner -xzpf "$UPGRADE_BACKUP" -C "$mnt_root"
-			else
-				tar -xzpf "$UPGRADE_BACKUP" -C "$mnt_root"
-			fi
+			nvme_extract_tar_gz "$UPGRADE_BACKUP" "$mnt_root"
 			# Signal uci-defaults not to overwrite user-customized UCI configs on boot
 			touch "${mnt_root}/etc/.bpi-r3-upgraded"
 			touch "${mnt_root}/etc/sysfixtime.stamp"
 			sync
 			umount "$mnt_root" 2>/dev/null || true
 		fi
-		rm -rf /tmp/nvme-stage
+		rm -rf /tmp/nvme-stage /tmp/nvme-upgrade.ok
 	}
 fi

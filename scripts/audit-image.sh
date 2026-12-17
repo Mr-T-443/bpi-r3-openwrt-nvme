@@ -126,6 +126,8 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./etc/avahi/avahi-daemon.conf \
 	./etc/ssh/sshd_config \
 	./etc/uci-defaults/99-bpi-r3-nvme-opt \
+	./etc/init.d/bpi-r3-dnssec-time \
+	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
 	./lib/upgrade/zz-nvme-bpi-r3.sh \
 	./usr/local/bin/bpi-r3-apply-baseline.sh \
 	./usr/local/bin/bpi-r3-dns-check.sh \
@@ -212,7 +214,8 @@ if [[ -f "$FULL_CFG" ]]; then
 		'CONFIG_KERNEL_CC_STACKPROTECTOR_STRONG=y' \
 		'CONFIG_KERNEL_STACKPROTECTOR_STRONG=y' \
 		'CONFIG_PKG_FORTIFY_SOURCE_2=y' \
-		'CONFIG_PKG_RELRO_FULL=y'; do
+		'CONFIG_PKG_RELRO_FULL=y' \
+		'CONFIG_PACKAGE_dnsmasq_full_broken_rtc=y'; do
 		if grep -qx "$copt" "$FULL_CFG"; then
 			pass "Build flag verified: ${copt}"
 		else
@@ -254,6 +257,8 @@ for req_file in \
 	./usr/local/bin/bpi-r3-safe-reboot.sh \
 	./usr/local/bin/bpi-r3-upgrade.sh \
 	./etc/init.d/bpi-r3-perf \
+	./etc/init.d/bpi-r3-dnssec-time \
+	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
 	./etc/sysctl.d/99-bpi-r3-opt.conf \
 	./etc/config/https-dns-proxy \
 	./etc/config/samba4 \
@@ -270,6 +275,8 @@ done
 
 for sh_file in \
 	"${TMP}/etc/uci-defaults/99-bpi-r3-nvme-opt" \
+	"${TMP}/etc/init.d/bpi-r3-dnssec-time" \
+	"${TMP}/etc/hotplug.d/ntp/90-bpi-r3-dnssec-time" \
 	"${TMP}/lib/upgrade/zz-nvme-bpi-r3.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-apply-baseline.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-dns-check.sh" \

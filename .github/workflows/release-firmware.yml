@@ -118,24 +118,24 @@ jobs:
             wget ccache u-boot-tools device-tree-compiler jq zstd time xsltproc
 
       - name: Restore OpenWrt download cache (dl/)
-        uses: actions/cache@v5
+        id: cache-dl
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/openwrt-dl
           key: openwrt-dl-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/packages.json') }}
           restore-keys: |
             openwrt-dl-${{ needs.detect.outputs.target_tag }}-
             openwrt-dl-
-          save-always: true
 
       - name: Restore ccache
-        uses: actions/cache@v5
+        id: cache-ccache
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/openwrt-ccache
           key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment', 'config/packages.json') }}
           restore-keys: |
             openwrt-ccache-${{ needs.detect.outputs.target_tag }}-
             openwrt-ccache-
-          save-always: true
 
       - name: Build and audit Banana Pi BPI-R3 Native NVMe firmware
         run: |
@@ -148,6 +148,20 @@ jobs:
             --dl-dir "${RUNNER_TEMP}/openwrt-dl" \
             --ccache-dir "${RUNNER_TEMP}/openwrt-ccache" \
             --output-dir "${RUNNER_TEMP}/release-out"
+
+      - name: Save OpenWrt download cache (dl/)
+        if: always() && steps.cache-dl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/openwrt-dl
+          key: openwrt-dl-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/packages.json') }}
+
+      - name: Save ccache
+        if: always() && steps.cache-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/openwrt-ccache
+          key: openwrt-ccache-${{ needs.detect.outputs.target_tag }}-${{ hashFiles('config/diffconfig-*', 'config/kernel-nvme-perf.fragment', 'config/packages.json') }}
 
       - name: Finalize release-scoped SHA256SUMS & release notes
         env:

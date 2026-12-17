@@ -277,7 +277,7 @@ chmod 700 files/root/.ssh
 [[ -f files/usr/share/bpi-r3/root.shadow.hash ]] && chmod 600 files/usr/share/bpi-r3/root.shadow.hash
 for k in files/etc/ssh/ssh_host_*_key; do [[ -f "$k" ]] && chmod 600 "$k"; done
 for k in files/etc/ssh/ssh_host_*_key.pub; do [[ -f "$k" ]] && chmod 644 "$k"; done
-chmod 755 files/etc/uci-defaults/* files/etc/init.d/* files/etc/hotplug.d/iface/* files/usr/local/bin/*.sh 2>/dev/null || true
+chmod 755 files/etc/uci-defaults/* files/etc/init.d/* files/etc/hotplug.d/iface/* files/etc/hotplug.d/ntp/* files/usr/local/bin/*.sh 2>/dev/null || true
 chmod 644 files/lib/upgrade/*.sh 2>/dev/null || true
 
 # ------------------------------------------------------------------------------
@@ -318,6 +318,28 @@ for excl in "${EXCL_LIST[@]}"; do
 done
 if [[ "$FAILED_EXCL" -ne 0 ]]; then
 	exit 1
+fi
+
+# Fast-fail verification: confirm every selected package in config/packages.json is enabled in .config
+if [[ -f "$PKG_JSON" ]]; then
+	python3 - "$PKG_JSON" .config << 'PY_REQ'
+import json, re, sys
+
+spec = json.load(open(sys.argv[1], encoding='utf-8'))
+cfg = open(sys.argv[2], encoding='utf-8').read()
+enabled = set(re.findall(r'^CONFIG_PACKAGE_([A-Za-z0-9_.+-]+)=y$', cfg, re.M))
+
+# Some core/base-system packages are always built or provided under a different Kconfig symbol
+always_builtin = {'base-files', 'busybox', 'libc', 'libgcc', 'kernel'}
+req = sorted(set(spec['packages']['retained_default'] + spec['packages']['added'] + spec['packages'].get('custom_added', [])))
+missing = [p for p in req if p not in enabled and p not in always_builtin]
+if missing:
+    print("ERROR: Required package(s) from config/packages.json were NOT enabled after defconfig:", file=sys.stderr)
+    for p in missing:
+        print(f"  - CONFIG_PACKAGE_{p}", file=sys.stderr)
+    sys.exit(1)
+print(f"  Verified all {len(req)} selected packages are enabled in .config.")
+PY_REQ
 fi
 echo "  Config expanded and all ${#EXCL_LIST[@]} exclusions verified cleanly."
 

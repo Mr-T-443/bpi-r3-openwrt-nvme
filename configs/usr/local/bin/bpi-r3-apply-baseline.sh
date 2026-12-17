@@ -66,7 +66,7 @@ if [ -f /etc/config/uhttpd ]; then
 fi
 
 # Ensure core daemons are enabled (safe on upgrades if new service files were extracted)
-for svc in bpi-r3-perf chronyd dnsmasq https-dns-proxy avahi-daemon samba4 wsdd2 irqbalance ttyd sshd cron; do
+for svc in bpi-r3-perf bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon samba4 wsdd2 irqbalance ttyd sshd cron; do
 	/etc/init.d/${svc} enable 2>/dev/null || true
 done
 for svc in sysntpd ubihealthd; do
@@ -116,11 +116,13 @@ LAN4=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
 LAN6=$(echo "$ULA" | sed 's|::/.*|::1|')
 
 # 4. DHCPv4, DHCPv6, SLAAC, RA, Local Hostname Resolution & DoH Integration
-# dnsmasq-full owns port 53; https-dns-proxy manages upstream DoH forwarding (5053/5054);
-# Avahi owns mDNS .local on UDP/5353.
+# dnsmasq-full owns port 53; https-dns-proxy natively manages noresolv=1 and
+# 127.0.0.1#5053/#5054 via dnsmasq_config_update='*' (so disabling DoH in LuCI
+# cleanly restores ISP DNS fallback). Avahi owns mDNS .local on UDP/5353.
 uci set dhcp.@dnsmasq[0].port='53'
 uci set dhcp.@dnsmasq[0].domain='lan'
 uci set dhcp.@dnsmasq[0].local='/lan/'
+uci set dhcp.@dnsmasq[0].confdir='/tmp/dnsmasq.d'
 uci set dhcp.@dnsmasq[0].domainneeded='1'
 uci set dhcp.@dnsmasq[0].boguspriv='1'
 uci set dhcp.@dnsmasq[0].expandhosts='1'
@@ -130,10 +132,13 @@ uci set dhcp.@dnsmasq[0].rebind_localhost='1'
 uci set dhcp.@dnsmasq[0].cachesize='1500'
 uci set dhcp.@dnsmasq[0].dnssec='1'
 uci set dhcp.@dnsmasq[0].dnsseccheckunsigned='1'
-uci set dhcp.@dnsmasq[0].noresolv='1'
+uci set dhcp.@dnsmasq[0].noresolv='0'
 uci -q delete dhcp.@dnsmasq[0].server || true
-uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#5053'
-uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#5054'
+uci -q delete dhcp.@dnsmasq[0].doh_server || true
+uci -q delete dhcp.@dnsmasq[0].doh_backup_server || true
+uci -q delete dhcp.@dnsmasq[0].doh_backup_noresolv || true
+# RFC 6762: never leak .local queries upstream to DoH resolvers
+uci add_list dhcp.@dnsmasq[0].server='/local/'
 
 # Advertise router IPv4 DNS (Option 6) + NTP (Option 42) + IPv6 ULA RDNSS/DHCPv6
 uci -q delete dhcp.lan.dhcp_option || true
