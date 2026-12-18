@@ -134,6 +134,7 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./usr/local/bin/bpi-r3-apply-baseline.sh \
 	./usr/local/bin/bpi-r3-dns-check.sh \
 	./usr/local/bin/bpi-r3-factory-reset.sh \
+	./usr/local/bin/bpi-r3-install-extras.sh \
 	./usr/local/bin/bpi-r3-pppoe-redial.sh \
 	./usr/local/bin/bpi-r3-safe-reboot.sh \
 	./usr/local/bin/bpi-r3-upgrade.sh 2>/dev/null || true
