@@ -1,7 +1,7 @@
 # ==============================================================================
 # Banana Pi BPI-R3 (MT7986A) — Lean Wired-Only Native NVMe OpenWrt Seed Config
 # Baseline: Official OpenWrt 25.12.6 Stable (mediatek/filogic, bananapi_bpi-r3)
-# Source of truth: config/packages.json (128 selected, 39 excluded)
+# Source of truth: config/packages.json (129 selected, 39 excluded)
 # Features: Native NVMe rootfs, IPv4/IPv6 dual-stack, PPPoE, Dual 2.5GbE SFP,
 #           SFP ONU telemetry/management (onud + luci-app-onu), Asterisk 23 PJSIP VoIP,
 #           Mosquitto MQTT+WS broker, dnsmasq-full + https-dns-proxy (DoH), Avahi mDNS,
@@ -212,6 +212,7 @@ CONFIG_PACKAGE_ethtool=y
 CONFIG_PACKAGE_bind-dig=y
 CONFIG_BIND_ENABLE_DOH=y
 CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_adb=y
 CONFIG_PACKAGE_bash=y
 CONFIG_PACKAGE_gpiod-tools=y
 CONFIG_PACKAGE_htop=y

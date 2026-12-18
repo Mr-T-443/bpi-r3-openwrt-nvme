@@ -7,9 +7,9 @@
   "storage_mode": "nvme-native",
   "wireless": false,
   "counts": {
-    "total_selected": 128,
+    "total_selected": 129,
     "core_locked": 36,
-    "added_and_optional": 77,
+    "added_and_optional": 78,
     "custom_added": 2,
     "excluded": 39,
     "superseded_core": 2,
@@ -68,6 +68,7 @@
       "usign"
     ],
     "added": [
+      "adb",
       "asterisk",
       "asterisk-app-stack",
       "asterisk-app-verbose",
