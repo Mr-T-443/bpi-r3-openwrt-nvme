@@ -206,14 +206,14 @@ jobs:
           > **Sanitized Public Image (\`--no-secrets\`):** No passwords, password hashes, SSH keys, or private credentials are baked into these release artifacts.
 
           ### Highlights
-          - **Total Installed Packages:** \`${PKG_COUNT}\` (strictly validated against \`config/packages.json\` — 116 selected + resolved dependencies, 39 excluded)
+          - **Total Installed Packages:** \`${PKG_COUNT}\` (strictly validated against \`config/packages.json\` — 128 selected + resolved dependencies, 39 excluded)
           - **Wired-Only Core Networking:** Native dual-stack IPv4/IPv6 (DHCPv4, DHCPv6, SLAAC, RA, Prefix Delegation), PPPoE IPv4/IPv6 + MSS clamping, both 2.5GbE SFP interfaces (\`kmod-sfp\` + \`ethtool\` + HSGQ/ODI XPON RX_LOS quirk), MediaTek PPE hardware offloading (\`kmod-nft-offload\`), TCP BBR, \`irqbalance\`
           - **SFP ONU Telemetry & Management:** Bundled [\`luci-app-onu\`](https://github.com/Mr-T-443/luci-app-onu) + zero-broker C11 \`onud\` daemon (UDP/4177 JSONL collector, 4-timestamp RTT clock sync, native LuCI dashboard & remote commands, in-RAM ring buffer)
-          - **VoIP PBX (BSNL FTTH & LAN):** Bundled Asterisk 23 + PJSIP + SRTP (\`asterisk-pjsip\`, \`asterisk-res-srtp\`, \`alaw\`/\`ulaw\`/\`g722\`), hardened \`rtp.conf\`, and dynamic VoIP VLAN hotplug (\`/etc/hotplug.d/iface/95-voip-bsnl\`, disabled by default until credentials are configured)
+          - **VoIP PBX (BSNL FTTH & LAN):** Bundled Asterisk 23 + PJSIP + SRTP + Voicemail/Sounds (\`asterisk-pjsip\`, \`asterisk-res-srtp\`, \`asterisk-app-voicemail\`, \`asterisk-sounds\`, \`alaw\`/\`ulaw\`/\`g722\`), hardened \`rtp.conf\`, and dynamic VoIP VLAN hotplug (\`/etc/hotplug.d/iface/95-voip-bsnl\`, disabled by default until credentials are configured)
           - **Local IoT MQTT Broker:** \`mosquitto-ssl\` (TCP \`1883\` + WebSockets \`9001\` via \`libwebsockets\`, \`mosquitto_passwd\`, \`mosquitto_ctrl\`, dynamic security, Avahi \`_mqtt._tcp\` / \`_mqtt-ws._tcp\`, NVMe persistence, no LuCI) + \`mosquitto-client-ssl\`
           - **DNS, DoH & mDNS:** \`dnsmasq-full\` (DNSSEC + local \`.lan\`), \`https-dns-proxy\` + LuCI (dual-stack Cloudflare & Quad9 DoH), Avahi \`.local\` mDNS/DNS-SD
           - **NVMe Storage & NAS:** Native NVMe boot (\`/boot\` + \`/\`), zero runtime eMMC/NAND/NOR writes, Samba4 (SMB2/SMB3 + \`io_uring\` + LuCI) + \`wsdd2\`, \`nvme-cli\`, \`smartmontools\`, \`fstrim\`, USB3/UAS storage
-          - **System & Admin:** OpenSSH (\`server\`, \`client\`, \`sftp-server\`, \`rsync\`), Chrony NTS, LuCI Web UI, \`ttyd\` + LuCI, \`bind-dig\`, \`iperf3\`, \`tcpdump\`, \`mtr-nojson\`, \`htop\`, \`lm-sensors\`, \`nano\`
+          - **System, Hardware & Admin:** OpenSSH (\`server\`, \`client\`, \`sftp-server\`, \`sftp-avahi-service\`, \`rsync\`), \`bash\`, Chrony NTS, LuCI Web UI + \`luci-app-commands\`, \`ttyd\` + LuCI, USB-serial (\`cp210x\`/\`ftdi\`/\`ch341\` + \`picocom\`), \`i2c-tools\`, \`gpiod-tools\`, \`bind-dig\`, \`iperf3\`, \`tcpdump\`, \`mtr-nojson\`, \`htop\`, \`lm-sensors\`, \`nano\`
           - **Excluded:** All Wi-Fi drivers/firmware/management (\`kmod-mt7915e\`, \`kmod-mt7986-firmware\`, \`mt7986-wo-firmware\`, \`wpad-basic-mbedtls\`, \`mac80211\`, \`cfg80211\`, \`hostapd-common\`, \`iw\`, \`wifi-scripts\`, \`wireless-regdb\`), \`dropbear\`, plain \`dnsmasq\`, \`f2fsck\`/\`mkf2fs\`, \`luci-ssl\`, stock ASU/\`owut\`
 
           ### Upstream & Repository Changelogs

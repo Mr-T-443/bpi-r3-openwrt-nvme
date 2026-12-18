@@ -1,7 +1,7 @@
 # ==============================================================================
 # Banana Pi BPI-R3 (MT7986A) — Lean Wired-Only Native NVMe OpenWrt Seed Config
 # Baseline: Official OpenWrt 25.12.6 Stable (mediatek/filogic, bananapi_bpi-r3)
-# Source of truth: config/packages.json (116 selected, 39 excluded)
+# Source of truth: config/packages.json (128 selected, 39 excluded)
 # Features: Native NVMe rootfs, IPv4/IPv6 dual-stack, PPPoE, Dual 2.5GbE SFP,
 #           SFP ONU telemetry/management (onud + luci-app-onu), Asterisk 23 PJSIP VoIP,
 #           Mosquitto MQTT+WS broker, dnsmasq-full + https-dns-proxy (DoH), Avahi mDNS,
@@ -118,6 +118,7 @@ CONFIG_PACKAGE_chrony-nts=y
 CONFIG_PACKAGE_openssh-server=y
 CONFIG_PACKAGE_openssh-client=y
 CONFIG_PACKAGE_openssh-sftp-server=y
+CONFIG_PACKAGE_openssh-sftp-avahi-service=y
 CONFIG_PACKAGE_rsync=y
 CONFIG_RSYNC_acl=y
 CONFIG_RSYNC_xattr=y
@@ -141,6 +142,7 @@ CONFIG_PACKAGE_irqbalance=y
 CONFIG_PACKAGE_luci-app-irqbalance=y
 CONFIG_PACKAGE_ttyd=y
 CONFIG_PACKAGE_luci-app-ttyd=y
+CONFIG_PACKAGE_luci-app-commands=y
 
 # --- SFP ONU Telemetry & Management (custom package: Mr-T-443/luci-app-onu) ---
 CONFIG_PACKAGE_onud=y
@@ -167,7 +169,9 @@ CONFIG_PACKAGE_asterisk-codec-ulaw=y
 CONFIG_PACKAGE_asterisk-codec-g722=y
 CONFIG_PACKAGE_asterisk-app-verbose=y
 CONFIG_PACKAGE_asterisk-app-stack=y
+CONFIG_PACKAGE_asterisk-app-voicemail=y
 CONFIG_PACKAGE_asterisk-func-channel=y
+CONFIG_PACKAGE_asterisk-sounds=y
 
 # --- NVMe Storage, Filesystems & USB Storage ---
 CONFIG_PACKAGE_kmod-nvme=y
@@ -197,6 +201,10 @@ CONFIG_PACKAGE_kmod-nls-iso8859-1=y
 CONFIG_PACKAGE_kmod-nls-utf8=y
 CONFIG_PACKAGE_kmod-usb-storage=y
 CONFIG_PACKAGE_kmod-usb-storage-uas=y
+CONFIG_PACKAGE_kmod-usb-serial=y
+CONFIG_PACKAGE_kmod-usb-serial-ch341=y
+CONFIG_PACKAGE_kmod-usb-serial-cp210x=y
+CONFIG_PACKAGE_kmod-usb-serial-ftdi=y
 
 # --- Networking Performance, SFP Diagnostics & CLI Tools ---
 CONFIG_PACKAGE_kmod-tcp-bbr=y
@@ -204,12 +212,16 @@ CONFIG_PACKAGE_ethtool=y
 CONFIG_PACKAGE_bind-dig=y
 CONFIG_BIND_ENABLE_DOH=y
 CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_bash=y
+CONFIG_PACKAGE_gpiod-tools=y
 CONFIG_PACKAGE_htop=y
 CONFIG_HTOP_LMSENSORS=y
+CONFIG_PACKAGE_i2c-tools=y
 CONFIG_PACKAGE_lm-sensors=y
 CONFIG_PACKAGE_iperf3=y
 CONFIG_PACKAGE_mtr-nojson=y
 CONFIG_PACKAGE_nano=y
 CONFIG_PACKAGE_pciutils=y
+CONFIG_PACKAGE_picocom=y
 CONFIG_PACKAGE_tcpdump=y
 CONFIG_PACKAGE_usbutils=y
