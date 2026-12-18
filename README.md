@@ -24,7 +24,7 @@ A self-maintaining, lightweight, production-ready custom OpenWrt **Stable** (`me
 * **Samba4 NAS & Time Sync:**
   * `samba4-server` + `luci-app-samba4` + `wsdd2` (modern SMB2/SMB3 only, `io_uring`/VFS, authenticated `@nas` share on NVMe `/srv/share`, dual-stack IPv4+IPv6 LAN-only binding, Avahi `_smb._tcp` & Windows WS-Discovery).
   * `chrony-nts` with persistent NVMe drift/NTS storage and dual-stack LAN NTP service.
-* **Full OpenSSH & Admin Tooling:** `openssh-server`, `openssh-client`, `openssh-sftp-server`, `rsync`, `ttyd` + `luci-app-ttyd`, `htop`, `lm-sensors`, `nvme-cli`, `smartmontools`, `fstrim`, `bind-dig`, `iperf3`, `mtr-nojson`, `tcpdump`, `curl`, `nano`, `pciutils`, `usbutils`, USB3/UAS + exFAT/VFAT/ext4 storage support.
+* **Full OpenSSH & Debug/Admin Tooling:** `openssh-server`, `openssh-client`, `openssh-sftp-server`, `openssh-sftp-avahi-service`, `rsync`, `ttyd` + `luci-app-ttyd`, `bash`, `adb`, `bc`, `gawk`, `jq`, `telnet-bsd`, `bind-dig`, `bind-nslookup`, `tcpdump`, `conntrack`, `socat`, `iftop`, `tmux`, `btop`, `htop`, `ncdu`, `less`, `tree`, `lm-sensors`, `nvme-cli`, `smartmontools`, `fstrim`, `iperf3`, `mtr-nojson`, `curl`, `nano`, `pciutils`, `usbutils`, USB3/UAS + exFAT/VFAT/ext4 storage support.
 * **Hardening & Performance:** Built with `-O2 -pipe -mcpu=cortex-a53+crc+crypto`, `STACKPROTECTOR_STRONG`, `FORTIFY_SOURCE=2`, Full `RELRO`, `INIT_STACK_ALL_ZERO`, `HARDENED_USERCOPY`, `PANIC_ON_OOPS` (`5s` auto-reboot), and zero CPU/PCIe/USB/NVMe power-saving throttling.
 
 ---
@@ -35,8 +35,8 @@ A self-maintaining, lightweight, production-ready custom OpenWrt **Stable** (`me
 
 1. **Stable-Only Detection (`scripts/check-openwrt-release.sh`):** Monitors official upstream OpenWrt releases (`downloads.openwrt.org/.versions.json` + upstream git tags strictly matching `vX.Y.Z` — snapshots, release candidates, and prereleases are rejected).
 2. **Deduplication:** Skips automatically if a GitHub Release already exists for the latest stable tag.
-3. **Clean Reproducible Build (`scripts/build-firmware.sh --ci`):** Compiles sanitized public firmware (`--no-secrets`) directly from the official OpenWrt tag and matching release feed branch, staging [`Mr-T-443/luci-app-onu`](https://github.com/Mr-T-443/luci-app-onu) and enforcing all 140 selected packages and 33 exclusions in `config/packages.json`.
-4. **Automated Audit Gate (`scripts/audit-image.sh`):** Validates image size bounds, `SHA256SUMS`, FIT `.itb` structure, `fwtool` device metadata on the NVMe sysupgrade bundle, internal bundle checksums, all 140 selected packages, all 33 exclusions, kernel/compiler flags, `sfp.ko` RX_LOS quirk relocations, POSIX `sh -n` syntax on overlay scripts, and zero leaked secrets. Failed builds are never published.
+3. **Clean Reproducible Build (`scripts/build-firmware.sh --ci`):** Compiles sanitized public firmware (`--no-secrets`) directly from the official OpenWrt tag and matching release feed branch, staging [`Mr-T-443/luci-app-onu`](https://github.com/Mr-T-443/luci-app-onu) and enforcing all 154 selected packages and 33 exclusions in `config/packages.json`.
+4. **Automated Audit Gate (`scripts/audit-image.sh`):** Validates image size bounds, `SHA256SUMS`, FIT `.itb` structure, `fwtool` device metadata on the NVMe sysupgrade bundle, internal bundle checksums, all 154 selected packages, all 33 exclusions, kernel/compiler flags, `sfp.ko` RX_LOS quirk relocations, POSIX `sh -n` syntax on overlay scripts, and zero leaked secrets. Failed builds are never published.
 5. **GitHub Releases Publishing:** Publishes `nvme-sysupgrade.tar`, `openwrt-bpi-r3-nvme.itb`, `rootfs.tar.gz`, `squashfs-sysupgrade.itb`, `sdcard.img.gz`, `uEnv.txt`, `packages.manifest`, `build-provenance.txt`, `diffconfig.actual`, `kernel.config`, `SHA256SUMS`, and upstream changelogs.
 
 ---
