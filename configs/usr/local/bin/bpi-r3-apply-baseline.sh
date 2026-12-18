@@ -29,6 +29,10 @@ for k in /etc/ssh/ssh_host_*_key.pub; do
 done
 [ -f /etc/samba/smbpasswd ] && chmod 600 /etc/samba/smbpasswd
 [ -f /etc/samba/secrets.tdb ] && chmod 600 /etc/samba/secrets.tdb
+if [ -f /etc/asterisk/pjsip.conf ]; then
+	chown root:asterisk /etc/asterisk/pjsip.conf 2>/dev/null || true
+	chmod 640 /etc/asterisk/pjsip.conf
+fi
 
 chown root:nas /srv/share
 chmod 2775 /srv/share
@@ -66,7 +70,7 @@ if [ -f /etc/config/uhttpd ]; then
 fi
 
 # Ensure core daemons are enabled (safe on upgrades if new service files were extracted)
-for svc in bpi-r3-perf bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon samba4 wsdd2 irqbalance ttyd sshd cron; do
+for svc in bpi-r3-perf bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon samba4 wsdd2 irqbalance ttyd sshd cron onud; do
 	/etc/init.d/${svc} enable 2>/dev/null || true
 done
 for svc in sysntpd ubihealthd; do

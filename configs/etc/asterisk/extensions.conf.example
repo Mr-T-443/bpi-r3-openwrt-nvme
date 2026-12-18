@@ -1,0 +1,60 @@
+; Example sanitized Asterisk dialplan for BSNL FTTH VoIP + LAN extensions
+; Copy to /etc/asterisk/extensions.conf (or ~/.bpi-r3-secrets/etc/asterisk/extensions.conf).
+
+[general]
+static=yes
+writeprotect=no
+
+[from-bsnl]
+; Match any inbound BSNL DID format (+91..., 91..., 0..., or s)
+exten => _+X.,1,Goto(bsnl-ring,s,1)
+exten => _X.,1,Goto(bsnl-ring,s,1)
+exten => s,1,Goto(bsnl-ring,s,1)
+
+[bsnl-ring]
+exten => s,1,Verbose(1,Incoming BSNL call from ${CALLERID(all)})
+ same => n,Set(DIALSTR=)
+ same => n,Set(C1=${PJSIP_DIAL_CONTACTS(101)})
+ same => n,GotoIf($["${C1}" = ""]?chk102)
+ same => n,Set(DIALSTR=${DIALSTR}&${C1})
+ same => n(chk102),Set(C2=${PJSIP_DIAL_CONTACTS(102)})
+ same => n,GotoIf($["${C2}" = ""]?chk103)
+ same => n,Set(DIALSTR=${DIALSTR}&${C2})
+ same => n(chk103),Set(C3=${PJSIP_DIAL_CONTACTS(103)})
+ same => n,GotoIf($["${C3}" = ""]?dodial)
+ same => n,Set(DIALSTR=${DIALSTR}&${C3})
+ same => n(dodial),GotoIf($["${DIALSTR}" = ""]?noext)
+ same => n,Set(DIALSTR=${DIALSTR:1})
+ same => n,Verbose(1,Ringing active extensions: ${DIALSTR})
+ same => n,Dial(${DIALSTR},45,r)
+ same => n,Hangup()
+ same => n(noext),Verbose(1,No LAN extensions registered to answer BSNL call)
+ same => n,Busy(5)
+ same => n,Hangup()
+
+[from-lan]
+; Local audio echo test (*43)
+exten => *43,1,Answer()
+ same => n,Echo()
+ same => n,Hangup()
+
+; Internal intercom between LAN extensions 101-103
+exten => _10[1-3],1,NoOp(Intercom ${CALLERID(num)} -> ${EXTEN})
+ same => n,Dial(PJSIP/${EXTEN},30)
+ same => n,Hangup()
+
+; India emergency & BSNL short codes
+exten => _10[028],1,Dial(PJSIP/${EXTEN}@bsnl-trunk,60)
+ same => n,Hangup()
+exten => 112,1,Dial(PJSIP/112@bsnl-trunk,60)
+ same => n,Hangup()
+exten => 198,1,Dial(PJSIP/198@bsnl-trunk,60)
+ same => n,Hangup()
+
+; Outbound calls via BSNL FTTH trunk
+exten => _0X.,1,Dial(PJSIP/${EXTEN}@bsnl-trunk,60)
+ same => n,Hangup()
+exten => _+X.,1,Dial(PJSIP/${EXTEN}@bsnl-trunk,60)
+ same => n,Hangup()
+exten => _[1-9]XXXXX.,1,Dial(PJSIP/${EXTEN}@bsnl-trunk,60)
+ same => n,Hangup()

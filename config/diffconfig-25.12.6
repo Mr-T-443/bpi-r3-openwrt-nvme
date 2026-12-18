@@ -1,8 +1,9 @@
 # ==============================================================================
 # Banana Pi BPI-R3 (MT7986A) — Lean Wired-Only Native NVMe OpenWrt Seed Config
 # Baseline: Official OpenWrt 25.12.6 Stable (mediatek/filogic, bananapi_bpi-r3)
-# Source of truth: config/packages.json (99 selected, 40 excluded)
+# Source of truth: config/packages.json (114 selected, 40 excluded)
 # Features: Native NVMe rootfs, IPv4/IPv6 dual-stack, PPPoE, Dual 2.5GbE SFP,
+#           SFP ONU telemetry/management (onud + luci-app-onu), Asterisk 23 PJSIP VoIP,
 #           dnsmasq-full + https-dns-proxy (DoH), Avahi mDNS, Samba4 + wsdd2,
 #           Chrony NTS, OpenSSH, LuCI (HTTP), ttyd, irqbalance, zero Wi-Fi
 # ==============================================================================
@@ -141,6 +142,25 @@ CONFIG_PACKAGE_irqbalance=y
 CONFIG_PACKAGE_luci-app-irqbalance=y
 CONFIG_PACKAGE_ttyd=y
 CONFIG_PACKAGE_luci-app-ttyd=y
+
+# --- SFP ONU Telemetry & Management (custom package: Mr-T-443/luci-app-onu) ---
+CONFIG_PACKAGE_onud=y
+CONFIG_PACKAGE_luci-app-onu=y
+
+# --- VoIP PBX (Asterisk 23 + PJSIP + SRTP for BSNL FTTH VLAN VoIP & LAN extensions) ---
+CONFIG_PACKAGE_asterisk=y
+CONFIG_PACKAGE_asterisk-pjsip=y
+CONFIG_PACKAGE_asterisk-res-rtp-asterisk=y
+CONFIG_PACKAGE_asterisk-res-srtp=y
+CONFIG_PACKAGE_asterisk-res-timing-timerfd=y
+CONFIG_PACKAGE_asterisk-bridge-simple=y
+CONFIG_PACKAGE_asterisk-bridge-native-rtp=y
+CONFIG_PACKAGE_asterisk-codec-alaw=y
+CONFIG_PACKAGE_asterisk-codec-ulaw=y
+CONFIG_PACKAGE_asterisk-codec-g722=y
+CONFIG_PACKAGE_asterisk-app-verbose=y
+CONFIG_PACKAGE_asterisk-app-stack=y
+CONFIG_PACKAGE_asterisk-func-channel=y
 
 # --- NVMe Storage, Filesystems & USB Storage ---
 CONFIG_PACKAGE_kmod-nvme=y

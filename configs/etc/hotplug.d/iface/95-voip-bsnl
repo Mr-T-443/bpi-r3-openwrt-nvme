@@ -1,0 +1,44 @@
+#!/bin/sh
+# Dynamic BSNL FTTH VoIP VLAN routing & Asterisk PJSIP bind updater
+# Triggered by netifd when the 'voip' interface (e.g. sfp1.1831) comes up or renews DHCP.
+[ "$INTERFACE" = "voip" ] || exit 0
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || exit 0
+
+STATUS=$(ifstatus voip 2>/dev/null) || exit 0
+IP=$(printf "%s" "$STATUS" | jsonfilter -e "@[\"ipv4-address\"][0].address" 2>/dev/null)
+GW=$(printf "%s" "$STATUS" | jsonfilter -e "@.inactive.route[0].nexthop" 2>/dev/null)
+[ -z "$GW" ] && GW=$(printf "%s" "$STATUS" | jsonfilter -e "@.route[0].nexthop" 2>/dev/null)
+DEV=$(printf "%s" "$STATUS" | jsonfilter -e "@.l3_device" 2>/dev/null)
+[ -z "$DEV" ] && DEV="sfp1.1831"
+[ -n "$IP" ] && [ -n "$GW" ] || exit 0
+
+ip route replace 10.0.0.0/8 via "$GW" dev "$DEV" src "$IP"
+ip route replace 172.30.0.0/16 via "$GW" dev "$DEV" src "$IP"
+
+mkdir -p /var/run/asterisk
+chown asterisk:asterisk /var/run/asterisk 2>/dev/null || true
+chmod 0750 /var/run/asterisk
+
+PREV_IP=""
+[ -f /var/run/asterisk/voip.ip ] && PREV_IP=$(cat /var/run/asterisk/voip.ip 2>/dev/null || true)
+
+cat > /var/run/asterisk/voip-transport.conf <<EOF
+[transport-voip]
+type=transport
+protocol=udp
+bind=${IP}:5060
+EOF
+
+cat > /var/run/asterisk/voip-endpoint.conf <<EOF
+[bsnl-trunk](+)
+media_address=${IP}
+bind_rtp_to_media_address=yes
+EOF
+
+chown root:asterisk /var/run/asterisk/voip-transport.conf /var/run/asterisk/voip-endpoint.conf 2>/dev/null || true
+chmod 0640 /var/run/asterisk/voip-transport.conf /var/run/asterisk/voip-endpoint.conf
+printf "%s" "$IP" > /var/run/asterisk/voip.ip
+
+if [ "$PREV_IP" != "$IP" ] && pidof asterisk >/dev/null 2>&1; then
+	/etc/init.d/asterisk restart >/dev/null 2>&1 &
+fi

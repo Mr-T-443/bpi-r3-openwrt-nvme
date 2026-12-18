@@ -206,8 +206,10 @@ jobs:
           > **Sanitized Public Image (\`--no-secrets\`):** No passwords, password hashes, SSH keys, or private credentials are baked into these release artifacts.
 
           ### Highlights
-          - **Total Installed Packages:** \`${PKG_COUNT}\` (strictly validated against \`config/packages.json\` — 99 selected + resolved dependencies, 40 excluded)
-          - **Wired-Only Core Networking:** Native dual-stack IPv4/IPv6 (DHCPv4, DHCPv6, SLAAC, RA, Prefix Delegation), PPPoE IPv4/IPv6 + MSS clamping, both 2.5GbE SFP interfaces (\`kmod-sfp\` + \`ethtool\`), MediaTek PPE hardware offloading (\`kmod-nft-offload\`), TCP BBR, \`irqbalance\`
+          - **Total Installed Packages:** \`${PKG_COUNT}\` (strictly validated against \`config/packages.json\` — 114 selected + resolved dependencies, 40 excluded)
+          - **Wired-Only Core Networking:** Native dual-stack IPv4/IPv6 (DHCPv4, DHCPv6, SLAAC, RA, Prefix Delegation), PPPoE IPv4/IPv6 + MSS clamping, both 2.5GbE SFP interfaces (\`kmod-sfp\` + \`ethtool\` + HSGQ/ODI XPON RX_LOS quirk), MediaTek PPE hardware offloading (\`kmod-nft-offload\`), TCP BBR, \`irqbalance\`
+          - **SFP ONU Telemetry & Management:** Bundled [\`luci-app-onu\`](https://github.com/Mr-T-443/luci-app-onu) + zero-broker C11 \`onud\` daemon (UDP/4177 JSONL collector, 4-timestamp RTT clock sync, native LuCI dashboard & remote commands, in-RAM ring buffer)
+          - **VoIP PBX (BSNL FTTH & LAN):** Bundled Asterisk 23 + PJSIP + SRTP (\`asterisk-pjsip\`, \`asterisk-res-srtp\`, \`alaw\`/\`ulaw\`/\`g722\`), hardened \`rtp.conf\`, and dynamic VoIP VLAN hotplug (\`/etc/hotplug.d/iface/95-voip-bsnl\`, disabled by default until credentials are configured)
           - **DNS, DoH & mDNS:** \`dnsmasq-full\` (DNSSEC + local \`.lan\`), \`https-dns-proxy\` + LuCI (dual-stack Cloudflare & Quad9 DoH), Avahi \`.local\` mDNS/DNS-SD
           - **NVMe Storage & NAS:** Native NVMe boot (\`/boot\` + \`/\`), zero runtime eMMC/NAND/NOR writes, Samba4 (SMB2/SMB3 + \`io_uring\` + LuCI) + \`wsdd2\`, \`nvme-cli\`, \`smartmontools\`, \`fstrim\`, USB3/UAS storage
           - **System & Admin:** OpenSSH (\`server\`, \`client\`, \`sftp-server\`, \`rsync\`), Chrony NTS, LuCI Web UI, \`ttyd\` + LuCI, \`bind-dig\`, \`iperf3\`, \`tcpdump\`, \`mtr-nojson\`, \`htop\`, \`lm-sensors\`, \`nano\`

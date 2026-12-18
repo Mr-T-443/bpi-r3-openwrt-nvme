@@ -127,7 +127,9 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./etc/ssh/sshd_config \
 	./etc/uci-defaults/99-bpi-r3-nvme-opt \
 	./etc/init.d/bpi-r3-dnssec-time \
+	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
+	./etc/asterisk/pjsip.conf \
 	./lib/upgrade/zz-nvme-bpi-r3.sh \
 	./usr/local/bin/bpi-r3-apply-baseline.sh \
 	./usr/local/bin/bpi-r3-dns-check.sh \
@@ -340,7 +342,16 @@ for req_file in \
 	./usr/local/bin/bpi-r3-upgrade.sh \
 	./etc/init.d/bpi-r3-perf \
 	./etc/init.d/bpi-r3-dnssec-time \
+	./etc/init.d/onud \
+	./usr/sbin/onud \
+	./etc/config/onu \
+	./usr/share/rpcd/ucode/luci.onu \
+	./www/luci-static/resources/view/status/onu/dashboard.js \
+	./www/luci-static/resources/view/status/onu/onu.css \
+	./www/luci-static/resources/view/status/include/25_onu.js \
+	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
+	./etc/asterisk/rtp.conf \
 	./etc/sysctl.d/99-bpi-r3-opt.conf \
 	./etc/config/https-dns-proxy \
 	./etc/config/samba4 \
@@ -358,6 +369,7 @@ done
 for sh_file in \
 	"${TMP}/etc/uci-defaults/99-bpi-r3-nvme-opt" \
 	"${TMP}/etc/init.d/bpi-r3-dnssec-time" \
+	"${TMP}/etc/hotplug.d/iface/95-voip-bsnl" \
 	"${TMP}/etc/hotplug.d/ntp/90-bpi-r3-dnssec-time" \
 	"${TMP}/lib/upgrade/zz-nvme-bpi-r3.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-apply-baseline.sh" \
@@ -403,6 +415,11 @@ else
 			pass "Secret absent (public build): ${sf}"
 		fi
 	done
+	if [[ -f "${TMP}/etc/asterisk/pjsip.conf" ]] && grep -qE '^[[:space:]]*password[[:space:]]*=' "${TMP}/etc/asterisk/pjsip.conf"; then
+		fail "Active SIP password found in /etc/asterisk/pjsip.conf in public build"
+	else
+		pass "No active SIP credentials in /etc/asterisk/pjsip.conf (public build)"
+	fi
 fi
 
 echo ""

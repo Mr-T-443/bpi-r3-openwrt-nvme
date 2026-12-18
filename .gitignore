@@ -15,6 +15,8 @@ stock-emmc-backup/
 # Live router config backups & secrets — NEVER commit!
 router-backups/
 configs/etc/mosquitto/passwd
+configs/etc/asterisk/pjsip.conf
+configs/etc/asterisk/extensions.conf
 configs/root/.ssh/authorized_keys
 configs/etc/ssh/ssh_host_*
 configs/etc/samba/smbpasswd

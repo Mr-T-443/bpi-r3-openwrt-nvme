@@ -23,6 +23,9 @@ REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OPENWRT_MIRROR="${OPENWRT_MIRROR:-${HOME}/openwrt}"
 OPENWRT_URL="${OPENWRT_URL:-https://git.openwrt.org/openwrt/openwrt.git}"
 OPENWRT_FALLBACK_URL="https://github.com/openwrt/openwrt.git"
+LUCI_ONU_URL="${LUCI_ONU_URL:-https://github.com/Mr-T-443/luci-app-onu.git}"
+LUCI_ONU_REF="${LUCI_ONU_REF:-main}"
+LUCI_ONU_COMMIT="unknown"
 TAG="v25.12.6"
 FEED_BRANCH="auto"
 WORKTREE=""
@@ -42,6 +45,8 @@ while [[ $# -gt 0 ]]; do
 		--feed-branch)            FEED_BRANCH="$2"; shift 2 ;;
 		--mirror)                 OPENWRT_MIRROR="$2"; shift 2 ;;
 		--openwrt-url)            OPENWRT_URL="$2"; shift 2 ;;
+		--luci-onu-url)           LUCI_ONU_URL="$2"; shift 2 ;;
+		--luci-onu-ref)           LUCI_ONU_REF="$2"; shift 2 ;;
 		--worktree)               WORKTREE="$2"; shift 2 ;;
 		--dl-dir)                 DL_DIR="$2"; shift 2 ;;
 		--ccache-dir)             CCACHE_DIR="$2"; shift 2 ;;
@@ -193,6 +198,21 @@ fi
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
+# Stage custom out-of-tree package: onud + luci-app-onu (Mr-T-443/luci-app-onu)
+echo "  Staging custom package luci-app-onu (${LUCI_ONU_URL} @ ${LUCI_ONU_REF})..."
+ONU_PKG_DST="${WORKTREE}/package/custom/luci-app-onu"
+ONU_CLONE_TMP=$(mktemp -d)
+rm -rf "${ONU_PKG_DST}"
+mkdir -p "${ONU_PKG_DST}"
+git clone --depth 1 --branch "${LUCI_ONU_REF}" "${LUCI_ONU_URL}" "${ONU_CLONE_TMP}"
+LUCI_ONU_COMMIT=$(git -C "${ONU_CLONE_TMP}" rev-parse HEAD)
+cp -a "${ONU_CLONE_TMP}/openwrt/Makefile" "${ONU_CLONE_TMP}/src" "${ONU_CLONE_TMP}/root" "${ONU_CLONE_TMP}/htdocs" "${ONU_PKG_DST}/"
+sed -i 's|\$(CURDIR)/\.\./|$(CURDIR)/|g' "${ONU_PKG_DST}/Makefile"
+rm -rf "${ONU_CLONE_TMP}"
+# Refresh package metadata index so defconfig always discovers custom packages
+rm -rf "${WORKTREE}/tmp/.packageinfo" "${WORKTREE}/tmp/info"
+echo "  Staged luci-app-onu commit: ${LUCI_ONU_COMMIT}"
+
 # ------------------------------------------------------------------------------
 # 3. Apply version-agnostic kernel config fragment & custom kernel patches
 # ------------------------------------------------------------------------------
@@ -289,6 +309,14 @@ if [[ "$USE_SECRETS" -eq 1 ]]; then
 	[[ -f "${SECRETS_DIR}/etc/samba/smbpasswd" ]] && cp -a "${SECRETS_DIR}/etc/samba/smbpasswd" files/etc/samba/smbpasswd
 	[[ -f "${SECRETS_DIR}/etc/samba/secrets.tdb" ]] && cp -a "${SECRETS_DIR}/etc/samba/secrets.tdb" files/etc/samba/secrets.tdb
 	[[ -f "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" ]] && cp -a "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" files/usr/share/bpi-r3/root.shadow.hash
+	if [[ -f "${SECRETS_DIR}/etc/asterisk/pjsip.conf" ]]; then
+		mkdir -p files/etc/asterisk
+		cp -a "${SECRETS_DIR}/etc/asterisk/pjsip.conf" files/etc/asterisk/pjsip.conf
+	fi
+	if [[ -f "${SECRETS_DIR}/etc/asterisk/extensions.conf" ]]; then
+		mkdir -p files/etc/asterisk
+		cp -a "${SECRETS_DIR}/etc/asterisk/extensions.conf" files/etc/asterisk/extensions.conf
+	fi
 fi
 
 mkdir -p files/root/.ssh
@@ -298,6 +326,7 @@ chmod 700 files/root/.ssh
 [[ -f files/etc/samba/smbpasswd ]] && chmod 600 files/etc/samba/smbpasswd
 [[ -f files/etc/samba/secrets.tdb ]] && chmod 600 files/etc/samba/secrets.tdb
 [[ -f files/usr/share/bpi-r3/root.shadow.hash ]] && chmod 600 files/usr/share/bpi-r3/root.shadow.hash
+[[ -f files/etc/asterisk/pjsip.conf ]] && chmod 640 files/etc/asterisk/pjsip.conf
 for k in files/etc/ssh/ssh_host_*_key; do [[ -f "$k" ]] && chmod 600 "$k"; done
 for k in files/etc/ssh/ssh_host_*_key.pub; do [[ -f "$k" ]] && chmod 644 "$k"; done
 chmod 755 files/etc/uci-defaults/* files/etc/init.d/* files/etc/hotplug.d/iface/* files/etc/hotplug.d/ntp/* files/usr/local/bin/*.sh 2>/dev/null || true
@@ -547,6 +576,7 @@ fi
 	echo "openwrt_commit_subject=$(git log -1 --format=%s)"
 	echo "kernel_config=${KVER_LABEL}"
 	echo "kernel_patches=${APPLIED_KPATCHES[*]:-none}"
+	echo "luci_app_onu=${LUCI_ONU_COMMIT} (${LUCI_ONU_URL}#${LUCI_ONU_REF})"
 	echo "feed_branch=${FEED_BRANCH}"
 	echo "baked_packages=$(wc -l < "${REL_DIR}/packages.manifest")"
 	for fd in feeds/packages feeds/luci feeds/routing feeds/telephony feeds/video; do
