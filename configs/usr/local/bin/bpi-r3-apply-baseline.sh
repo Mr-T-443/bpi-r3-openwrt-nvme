@@ -177,15 +177,16 @@ uci set firewall.sfp_onu_ntp.src_ip='192.168.0.1'
 uci set firewall.sfp_onu_ntp.dest_port='123'
 uci set firewall.sfp_onu_ntp.proto='udp'
 uci set firewall.sfp_onu_ntp.target='ACCEPT'
-# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to publish/subscribe on local Mosquitto (TCP/1883)
+# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to stream UDP+JSONL telemetry & time sync to onud (UDP/4177)
 uci -q delete firewall.sfp_onu_mqtt || true
-uci set firewall.sfp_onu_mqtt=rule
-uci set firewall.sfp_onu_mqtt.name='Allow-SFP-ONU-MQTT'
-uci set firewall.sfp_onu_mqtt.src='wan'
-uci set firewall.sfp_onu_mqtt.src_ip='192.168.0.1'
-uci set firewall.sfp_onu_mqtt.dest_port='1883'
-uci set firewall.sfp_onu_mqtt.proto='tcp'
-uci set firewall.sfp_onu_mqtt.target='ACCEPT'
+uci -q delete firewall.sfp_onu_udp || true
+uci set firewall.sfp_onu_udp=rule
+uci set firewall.sfp_onu_udp.name='Allow-SFP-ONU-UDP'
+uci set firewall.sfp_onu_udp.src='wan'
+uci set firewall.sfp_onu_udp.src_ip='192.168.0.1'
+uci set firewall.sfp_onu_udp.dest_port='4177'
+uci set firewall.sfp_onu_udp.proto='udp'
+uci set firewall.sfp_onu_udp.target='ACCEPT'
 
 uci commit firewall
 
