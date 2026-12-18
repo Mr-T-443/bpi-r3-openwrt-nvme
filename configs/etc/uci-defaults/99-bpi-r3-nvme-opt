@@ -6,11 +6,29 @@
 
 mkdir -p /usr/share/bpi-r3
 
-if [ ! -f /usr/share/bpi-r3/pristine-etc-config.tar.gz ]; then
-	tar -czf /usr/share/bpi-r3/pristine-etc-config.tar.gz -C / etc/config
+valid_etc_snap() {
+	[ -s "$1" ] || return 1
+	local list
+	list="$(tar -tzf "$1" 2>/dev/null || true)"
+	printf '%s\n' "$list" | grep -qx 'etc/config/dhcp' || return 1
+	printf '%s\n' "$list" | grep -qx 'etc/config/firewall' || return 1
+	printf '%s\n' "$list" | grep -qx 'etc/config/uhttpd' || return 1
+	return 0
+}
+
+SNAP="/usr/share/bpi-r3/pristine-etc-config.tar.gz"
+if [ ! -f /etc/.bpi-r3-upgraded ] && ! valid_etc_snap "$SNAP"; then
+	if [ -f /etc/config/dhcp ] \
+		&& [ -f /etc/config/firewall ] \
+		&& [ -f /etc/config/uhttpd ] \
+		&& grep -q '^config dnsmasq' /etc/config/dhcp; then
+		tar -czf "${SNAP}.tmp" -C / etc/config
+		mv -f "${SNAP}.tmp" "$SNAP"
+	fi
 fi
 
-if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
+GOLDEN="/usr/share/bpi-r3/golden-files.tar.gz"
+if [ ! -s "$GOLDEN" ] || ! tar -tzf "$GOLDEN" >/dev/null 2>&1; then
 	GOLDEN_LIST=""
 	for f in \
 		etc/chrony/chrony.conf \
@@ -41,9 +59,12 @@ if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
 		etc/crontabs/root; do
 		[ -e "/${f}" ] && GOLDEN_LIST="${GOLDEN_LIST} ${f}"
 	done
-	# shellcheck disable=SC2086
-	tar -czpf /usr/share/bpi-r3/golden-files.tar.gz -C / ${GOLDEN_LIST}
-	chmod 600 /usr/share/bpi-r3/golden-files.tar.gz
+	if [ -n "$GOLDEN_LIST" ]; then
+		# shellcheck disable=SC2086
+		tar -czpf "${GOLDEN}.tmp" -C / ${GOLDEN_LIST}
+		chmod 600 "${GOLDEN}.tmp"
+		mv -f "${GOLDEN}.tmp" "$GOLDEN"
+	fi
 fi
 
 if [ -f /etc/.bpi-r3-upgraded ]; then

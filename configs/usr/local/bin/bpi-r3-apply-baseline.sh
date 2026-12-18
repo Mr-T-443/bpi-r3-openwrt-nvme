@@ -73,7 +73,7 @@ fi
 uci commit fstab
 
 # Ensure LuCI ubus JSON-RPC endpoint is always active on uhttpd
-if [ -f /etc/config/uhttpd ]; then
+if [ -f /etc/config/uhttpd ] && uci -q get uhttpd.main >/dev/null 2>&1; then
 	uci set uhttpd.main.ubus_prefix='/ubus'
 	uci commit uhttpd
 fi
@@ -102,13 +102,17 @@ if [ -s /usr/share/bpi-r3/root.shadow.hash ] && [ -f /etc/shadow ]; then
 fi
 
 # 2. Hostname, Timezone & NTP (disable busybox sysntpd since chronyd owns UDP/123)
-uci set system.@system[0].hostname='bpir3'
-uci set system.@system[0].zonename='UTC'
-uci set system.@system[0].timezone='UTC'
-uci set system.@system[0].cronloglevel='7'
-uci set system.ntp.enabled='0'
-uci set system.ntp.enable_server='0'
-uci commit system
+if uci -q get system.@system[0] >/dev/null 2>&1; then
+	uci set system.@system[0].hostname='bpir3'
+	uci set system.@system[0].zonename='UTC'
+	uci set system.@system[0].timezone='UTC'
+	uci set system.@system[0].cronloglevel='7'
+fi
+if uci -q get system.ntp >/dev/null 2>&1; then
+	uci set system.ntp.enabled='0'
+	uci set system.ntp.enable_server='0'
+fi
+uci commit system 2>/dev/null || true
 
 # 3. Native Dual-Stack IPv4 + IPv6 (permanent RFC 4193 ULA + PD + Packet Steering)
 ULA=$(uci -q get network.globals.ula_prefix || echo auto)
@@ -132,41 +136,49 @@ LAN6=$(echo "$ULA" | sed 's|::/.*|::1|')
 # dnsmasq-full owns port 53; https-dns-proxy natively manages noresolv=1 and
 # 127.0.0.1#5053/#5054 via dnsmasq_config_update='*' (so disabling DoH in LuCI
 # cleanly restores ISP DNS fallback). Avahi owns mDNS .local on UDP/5353.
-uci set dhcp.@dnsmasq[0].port='53'
-uci set dhcp.@dnsmasq[0].domain='lan'
-uci set dhcp.@dnsmasq[0].local='/lan/'
-uci set dhcp.@dnsmasq[0].confdir='/tmp/dnsmasq.d'
-uci set dhcp.@dnsmasq[0].domainneeded='1'
-uci set dhcp.@dnsmasq[0].boguspriv='1'
-uci set dhcp.@dnsmasq[0].expandhosts='1'
-uci set dhcp.@dnsmasq[0].localise_queries='1'
-uci set dhcp.@dnsmasq[0].rebind_protection='1'
-uci set dhcp.@dnsmasq[0].rebind_localhost='1'
-uci set dhcp.@dnsmasq[0].cachesize='1500'
-uci set dhcp.@dnsmasq[0].dnssec='1'
-uci set dhcp.@dnsmasq[0].dnsseccheckunsigned='1'
-uci set dhcp.@dnsmasq[0].noresolv='0'
-uci -q delete dhcp.@dnsmasq[0].server || true
-uci -q delete dhcp.@dnsmasq[0].doh_server || true
-uci -q delete dhcp.@dnsmasq[0].doh_backup_server || true
-uci -q delete dhcp.@dnsmasq[0].doh_backup_noresolv || true
-# RFC 6762: never leak .local queries upstream to DoH resolvers
-uci add_list dhcp.@dnsmasq[0].server='/local/'
+if uci -q get dhcp.@dnsmasq[0] >/dev/null 2>&1; then
+	uci set dhcp.@dnsmasq[0].port='53'
+	uci set dhcp.@dnsmasq[0].domain='lan'
+	uci set dhcp.@dnsmasq[0].local='/lan/'
+	uci set dhcp.@dnsmasq[0].confdir='/tmp/dnsmasq.d'
+	uci set dhcp.@dnsmasq[0].domainneeded='1'
+	uci set dhcp.@dnsmasq[0].boguspriv='1'
+	uci set dhcp.@dnsmasq[0].expandhosts='1'
+	uci set dhcp.@dnsmasq[0].localise_queries='1'
+	uci set dhcp.@dnsmasq[0].rebind_protection='1'
+	uci set dhcp.@dnsmasq[0].rebind_localhost='1'
+	uci set dhcp.@dnsmasq[0].cachesize='1500'
+	uci set dhcp.@dnsmasq[0].dnssec='1'
+	uci set dhcp.@dnsmasq[0].dnsseccheckunsigned='1'
+	uci set dhcp.@dnsmasq[0].noresolv='0'
+	uci -q delete dhcp.@dnsmasq[0].server || true
+	uci -q delete dhcp.@dnsmasq[0].doh_server || true
+	uci -q delete dhcp.@dnsmasq[0].doh_backup_server || true
+	uci -q delete dhcp.@dnsmasq[0].doh_backup_noresolv || true
+	# RFC 6762: never leak .local queries upstream to DoH resolvers
+	uci add_list dhcp.@dnsmasq[0].server='/local/'
+else
+	echo "WARNING: dhcp.@dnsmasq[0] missing; skipping dnsmasq baseline settings." >&2
+fi
 
 # Advertise router IPv4 DNS (Option 6) + NTP (Option 42) + IPv6 ULA RDNSS/DHCPv6
-uci -q delete dhcp.lan.dhcp_option || true
-uci add_list dhcp.lan.dhcp_option="6,${LAN4}"
-uci add_list dhcp.lan.dhcp_option='42,0.0.0.0'
-uci -q delete dhcp.lan.dns || true
-uci add_list dhcp.lan.dns="${LAN6}"
-uci set dhcp.lan.ra='server'
-uci set dhcp.lan.dhcpv6='server'
-uci set dhcp.lan.ra_default='1'
-uci set dhcp.lan.ra_slaac='1'
-uci -q delete dhcp.lan.ra_flags || true
-uci add_list dhcp.lan.ra_flags='managed-config'
-uci add_list dhcp.lan.ra_flags='other-config'
-uci commit dhcp
+if uci -q get dhcp.lan >/dev/null 2>&1; then
+	uci -q delete dhcp.lan.dhcp_option || true
+	uci add_list dhcp.lan.dhcp_option="6,${LAN4}"
+	uci add_list dhcp.lan.dhcp_option='42,0.0.0.0'
+	uci -q delete dhcp.lan.dns || true
+	uci add_list dhcp.lan.dns="${LAN6}"
+	uci set dhcp.lan.ra='server'
+	uci set dhcp.lan.dhcpv6='server'
+	uci set dhcp.lan.ra_default='1'
+	uci set dhcp.lan.ra_slaac='1'
+	uci -q delete dhcp.lan.ra_flags || true
+	uci add_list dhcp.lan.ra_flags='managed-config'
+	uci add_list dhcp.lan.ra_flags='other-config'
+else
+	echo "WARNING: dhcp.lan missing; skipping DHCP LAN baseline settings." >&2
+fi
+uci commit dhcp 2>/dev/null || true
 
 cat > /etc/hosts << EOF
 127.0.0.1 localhost
@@ -176,32 +188,35 @@ ${LAN6} bpir3 bpir3.lan bpir3.local
 EOF
 
 # 5. Firewall4: Enable MediaTek PPE Hardware Flow Offloading + PPPoE MSS Clamping (mtu_fix)
-uci set firewall.@defaults[0].flow_offloading='1'
-uci set firewall.@defaults[0].flow_offloading_hw='1'
-for zone in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p"); do
-	uci set firewall.${zone}.mtu_fix='1'
-done
-# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to sync time from local Chrony (UDP/123)
-uci -q delete firewall.sfp_onu_ntp || true
-uci set firewall.sfp_onu_ntp=rule
-uci set firewall.sfp_onu_ntp.name='Allow-SFP-ONU-NTP'
-uci set firewall.sfp_onu_ntp.src='wan'
-uci set firewall.sfp_onu_ntp.src_ip='192.168.0.1'
-uci set firewall.sfp_onu_ntp.dest_port='123'
-uci set firewall.sfp_onu_ntp.proto='udp'
-uci set firewall.sfp_onu_ntp.target='ACCEPT'
-# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to stream UDP+JSONL telemetry & time sync to onud (UDP/4177)
-uci -q delete firewall.sfp_onu_mqtt || true
-uci -q delete firewall.sfp_onu_udp || true
-uci set firewall.sfp_onu_udp=rule
-uci set firewall.sfp_onu_udp.name='Allow-SFP-ONU-UDP'
-uci set firewall.sfp_onu_udp.src='wan'
-uci set firewall.sfp_onu_udp.src_ip='192.168.0.1'
-uci set firewall.sfp_onu_udp.dest_port='4177'
-uci set firewall.sfp_onu_udp.proto='udp'
-uci set firewall.sfp_onu_udp.target='ACCEPT'
-
-uci commit firewall
+if uci -q get firewall.@defaults[0] >/dev/null 2>&1; then
+	uci set firewall.@defaults[0].flow_offloading='1'
+	uci set firewall.@defaults[0].flow_offloading_hw='1'
+	for zone in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p"); do
+		uci set firewall.${zone}.mtu_fix='1'
+	done
+	# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to sync time from local Chrony (UDP/123)
+	uci -q delete firewall.sfp_onu_ntp || true
+	uci set firewall.sfp_onu_ntp=rule
+	uci set firewall.sfp_onu_ntp.name='Allow-SFP-ONU-NTP'
+	uci set firewall.sfp_onu_ntp.src='wan'
+	uci set firewall.sfp_onu_ntp.src_ip='192.168.0.1'
+	uci set firewall.sfp_onu_ntp.dest_port='123'
+	uci set firewall.sfp_onu_ntp.proto='udp'
+	uci set firewall.sfp_onu_ntp.target='ACCEPT'
+	# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to stream UDP+JSONL telemetry & time sync to onud (UDP/4177)
+	uci -q delete firewall.sfp_onu_mqtt || true
+	uci -q delete firewall.sfp_onu_udp || true
+	uci set firewall.sfp_onu_udp=rule
+	uci set firewall.sfp_onu_udp.name='Allow-SFP-ONU-UDP'
+	uci set firewall.sfp_onu_udp.src='wan'
+	uci set firewall.sfp_onu_udp.src_ip='192.168.0.1'
+	uci set firewall.sfp_onu_udp.dest_port='4177'
+	uci set firewall.sfp_onu_udp.proto='udp'
+	uci set firewall.sfp_onu_udp.target='ACCEPT'
+	uci commit firewall
+else
+	echo "WARNING: firewall.@defaults[0] missing; skipping firewall baseline settings." >&2
+fi
 
 # 6. Enable irqbalance
 if [ -f /etc/config/irqbalance ]; then

@@ -17,7 +17,33 @@ done
 
 SNAP="/usr/share/bpi-r3/pristine-etc-config.tar.gz"
 GOLDEN="/usr/share/bpi-r3/golden-files.tar.gz"
-[ -f "$SNAP" ] || { echo "ERROR: Missing factory snapshot $SNAP"; exit 1; }
+[ -s "$SNAP" ] || { echo "ERROR: Missing factory snapshot $SNAP"; exit 1; }
+
+SNAP_CHECK="/tmp/bpi-r3-snap-check.$$"
+trap 'rm -rf "$SNAP_CHECK"' EXIT
+rm -rf "$SNAP_CHECK"
+mkdir -p "$SNAP_CHECK"
+if ! tar -xzf "$SNAP" -C "$SNAP_CHECK"; then
+	echo "ERROR: Factory snapshot $SNAP failed to extract — /etc/config untouched."
+	exit 1
+fi
+for req in etc/config/dhcp etc/config/firewall etc/config/uhttpd; do
+	if [ ! -s "${SNAP_CHECK}/${req}" ]; then
+		echo "ERROR: Factory snapshot $SNAP is incomplete (missing ${req}) — /etc/config untouched."
+		echo "Run 'sysupgrade -n <nvme-sysupgrade.tar>' or 'bpi-r3-upgrade.sh install --fresh' instead."
+		exit 1
+	fi
+done
+if ! grep -q '^config dnsmasq' "${SNAP_CHECK}/etc/config/dhcp"; then
+	echo "ERROR: Factory snapshot $SNAP is missing 'config dnsmasq' in dhcp — /etc/config untouched."
+	echo "Run 'sysupgrade -n <nvme-sysupgrade.tar>' or 'bpi-r3-upgrade.sh install --fresh' instead."
+	exit 1
+fi
+if [ -f "$GOLDEN" ] && ! tar -tzf "$GOLDEN" >/dev/null 2>&1; then
+	echo "ERROR: Golden snapshot $GOLDEN is corrupt — /etc/config untouched."
+	exit 1
+fi
+rm -rf "$SNAP_CHECK"
 
 if [ "$AUTO_YES" -ne 1 ]; then
 	echo "This will reset all /etc/config/* settings back to the clean BPI-R3 NVMe baseline:"

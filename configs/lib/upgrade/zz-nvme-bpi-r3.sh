@@ -143,12 +143,21 @@ if nvme_bpi_r3_active; then
 			-exec rm -rf {} +
 
 		nvme_extract_tar_gz "${stage}/nvme-sysupgrade/rootfs.tar.gz" "$mnt_root"
-		mkdir -p "${mnt_root}/boot" "${mnt_root}/srv/share"
+		mkdir -p "${mnt_root}/boot" "${mnt_root}/srv/share" "${mnt_root}/usr/share/bpi-r3"
 		if [ -f /tmp/nvme-ubootenv.save ] && [ ! -f "${mnt_root}/etc/config/ubootenv" ]; then
 			mkdir -p "${mnt_root}/etc/config"
 			cp -a /tmp/nvme-ubootenv.save "${mnt_root}/etc/config/ubootenv"
 		fi
 		rm -f /tmp/nvme-ubootenv.save
+
+		# Snapshot the new image's clean factory /etc/config before user backup overlay
+		rm -f /tmp/nvme-pristine-etc-config.tar.gz
+		if [ -f "${mnt_root}/etc/config/dhcp" ] \
+			&& [ -f "${mnt_root}/etc/config/firewall" ] \
+			&& [ -f "${mnt_root}/etc/config/uhttpd" ] \
+			&& grep -q '^config dnsmasq' "${mnt_root}/etc/config/dhcp"; then
+			tar -czf /tmp/nvme-pristine-etc-config.tar.gz -C "$mnt_root" etc/config 2>/dev/null || true
+		fi
 
 		# Keep current wall clock monotonic via sysfixtime across reboot
 		touch "${mnt_root}/etc/sysfixtime.stamp"
@@ -175,12 +184,18 @@ if nvme_bpi_r3_active; then
 				mount -o remount,rw "$mnt_root" 2>/dev/null || true
 			fi
 			nvme_extract_tar_gz "$UPGRADE_BACKUP" "$mnt_root"
+			# Refresh factory snapshot from the new image even if old sysupgrade.conf preserved /usr/share/bpi-r3/
+			if [ -s /tmp/nvme-pristine-etc-config.tar.gz ]; then
+				mkdir -p "${mnt_root}/usr/share/bpi-r3"
+				cp -f /tmp/nvme-pristine-etc-config.tar.gz "${mnt_root}/usr/share/bpi-r3/pristine-etc-config.tar.gz.tmp"
+				mv -f "${mnt_root}/usr/share/bpi-r3/pristine-etc-config.tar.gz.tmp" "${mnt_root}/usr/share/bpi-r3/pristine-etc-config.tar.gz"
+			fi
 			# Signal uci-defaults not to overwrite user-customized UCI configs on boot
 			touch "${mnt_root}/etc/.bpi-r3-upgraded"
 			touch "${mnt_root}/etc/sysfixtime.stamp"
 			sync
 			umount "$mnt_root" 2>/dev/null || true
 		fi
-		rm -rf /tmp/nvme-stage /tmp/nvme-upgrade.ok
+		rm -rf /tmp/nvme-stage /tmp/nvme-upgrade.ok /tmp/nvme-pristine-etc-config.tar.gz
 	}
 fi
