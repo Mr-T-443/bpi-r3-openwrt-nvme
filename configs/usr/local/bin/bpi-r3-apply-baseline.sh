@@ -82,9 +82,10 @@ fi
 for svc in bpi-r3-perf bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon mosquitto samba4 wsdd2 irqbalance ttyd sshd cron onud; do
 	/etc/init.d/${svc} enable 2>/dev/null || true
 done
-for svc in sysntpd ubihealthd; do
-	/etc/init.d/${svc} disable 2>/dev/null || true
+for svc in sysntpd; do
+	[ -x /etc/init.d/chronyd ] && /etc/init.d/${svc} disable 2>/dev/null || true
 done
+/etc/init.d/ubihealthd disable 2>/dev/null || true
 
 # Stop here when invoked after sysupgrade with preserved user configuration
 if [ "$UPGRADE_SAFE" -eq 1 ]; then
@@ -101,14 +102,14 @@ if [ -s /usr/share/bpi-r3/root.shadow.hash ] && [ -f /etc/shadow ]; then
 	fi
 fi
 
-# 2. Hostname, Timezone & NTP (disable busybox sysntpd since chronyd owns UDP/123)
+# 2. Hostname, Timezone & NTP (disable busybox sysntpd only when chronyd is installed)
 if uci -q get system.@system[0] >/dev/null 2>&1; then
 	uci set system.@system[0].hostname='bpir3'
 	uci set system.@system[0].zonename='UTC'
 	uci set system.@system[0].timezone='UTC'
 	uci set system.@system[0].cronloglevel='7'
 fi
-if uci -q get system.ntp >/dev/null 2>&1; then
+if [ -x /etc/init.d/chronyd ] && uci -q get system.ntp >/dev/null 2>&1; then
 	uci set system.ntp.enabled='0'
 	uci set system.ntp.enable_server='0'
 fi
