@@ -352,6 +352,9 @@ for req_file in \
 	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
 	./etc/asterisk/rtp.conf \
+	./etc/mosquitto/mosquitto.conf \
+	./etc/config/mosquitto \
+	./etc/avahi/services/mqtt.service \
 	./etc/sysctl.d/99-bpi-r3-opt.conf \
 	./etc/config/https-dns-proxy \
 	./etc/config/samba4 \
@@ -392,6 +395,7 @@ if [[ "$SECRET_MODE" == "--expect-secrets" ]]; then
 		./root/.ssh/authorized_keys \
 		./etc/ssh/ssh_host_ed25519_key \
 		./etc/ssh/ssh_host_rsa_key \
+		./etc/mosquitto/passwd \
 		./etc/samba/smbpasswd \
 		./etc/samba/secrets.tdb \
 		./usr/share/bpi-r3/root.shadow.hash; do
@@ -406,6 +410,7 @@ else
 		./root/.ssh/authorized_keys \
 		./etc/ssh/ssh_host_ed25519_key \
 		./etc/ssh/ssh_host_rsa_key \
+		./etc/mosquitto/passwd \
 		./etc/samba/smbpasswd \
 		./etc/samba/secrets.tdb \
 		./usr/share/bpi-r3/root.shadow.hash; do

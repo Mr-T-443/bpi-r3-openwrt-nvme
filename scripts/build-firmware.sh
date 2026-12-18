@@ -198,6 +198,13 @@ fi
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
+# Backport openwrt/packages@b0e13ef9eb if openwrt-25.12 still carries stale mosquitto 2.0.23 hash
+MOSQ_MK="feeds/packages/net/mosquitto/Makefile"
+if [[ -f "$MOSQ_MK" ]] && grep -q '^PKG_VERSION:=2.0.23$' "$MOSQ_MK" && grep -q '^PKG_HASH:=47d66fc98d9f8714bdc700dfe690dbe80c9fbe93c00a21b04dc61d00e1667b34$' "$MOSQ_MK"; then
+	sed -i 's/^PKG_HASH:=47d66fc98d9f8714bdc700dfe690dbe80c9fbe93c00a21b04dc61d00e1667b34$/PKG_HASH:=dc815cbd9f27db2fa7fcb06390f7ec1d65b5300827f4c1c7402e62ce9cfd5660/' "$MOSQ_MK"
+	echo "  Patched mosquitto 2.0.23 PKG_HASH (backport of openwrt/packages@b0e13ef9eb)"
+fi
+
 # Stage custom out-of-tree package: onud + luci-app-onu (Mr-T-443/luci-app-onu)
 echo "  Staging custom package luci-app-onu (${LUCI_ONU_URL} @ ${LUCI_ONU_REF})..."
 ONU_PKG_DST="${WORKTREE}/package/custom/luci-app-onu"
@@ -300,12 +307,13 @@ if [[ "$USE_SECRETS" -eq 1 ]]; then
 		exit 1
 	fi
 	echo "  Merging private local overlay from ${SECRETS_DIR}..."
-	mkdir -p files/root/.ssh files/etc/ssh files/etc/samba files/usr/share/bpi-r3
+	mkdir -p files/root/.ssh files/etc/ssh files/etc/mosquitto files/etc/samba files/usr/share/bpi-r3
 
 	[[ -f "${SECRETS_DIR}/root/.ssh/authorized_keys" ]] && cp -a "${SECRETS_DIR}/root/.ssh/authorized_keys" files/root/.ssh/authorized_keys
 	for k in ssh_host_ed25519_key ssh_host_ed25519_key.pub ssh_host_rsa_key ssh_host_rsa_key.pub; do
 		[[ -f "${SECRETS_DIR}/etc/ssh/${k}" ]] && cp -a "${SECRETS_DIR}/etc/ssh/${k}" "files/etc/ssh/${k}"
 	done
+	[[ -f "${SECRETS_DIR}/etc/mosquitto/passwd" ]] && cp -a "${SECRETS_DIR}/etc/mosquitto/passwd" files/etc/mosquitto/passwd
 	[[ -f "${SECRETS_DIR}/etc/samba/smbpasswd" ]] && cp -a "${SECRETS_DIR}/etc/samba/smbpasswd" files/etc/samba/smbpasswd
 	[[ -f "${SECRETS_DIR}/etc/samba/secrets.tdb" ]] && cp -a "${SECRETS_DIR}/etc/samba/secrets.tdb" files/etc/samba/secrets.tdb
 	[[ -f "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" ]] && cp -a "${SECRETS_DIR}/usr/share/bpi-r3/root.shadow.hash" files/usr/share/bpi-r3/root.shadow.hash
@@ -323,6 +331,7 @@ mkdir -p files/root/.ssh
 chmod 750 files/root
 chmod 700 files/root/.ssh
 [[ -f files/root/.ssh/authorized_keys ]] && chmod 600 files/root/.ssh/authorized_keys
+[[ -f files/etc/mosquitto/passwd ]] && chmod 600 files/etc/mosquitto/passwd
 [[ -f files/etc/samba/smbpasswd ]] && chmod 600 files/etc/samba/smbpasswd
 [[ -f files/etc/samba/secrets.tdb ]] && chmod 600 files/etc/samba/secrets.tdb
 [[ -f files/usr/share/bpi-r3/root.shadow.hash ]] && chmod 600 files/usr/share/bpi-r3/root.shadow.hash

@@ -17,7 +17,7 @@ else
 	fi
 fi
 
-mkdir -p /srv/share /etc/chrony/nts /boot /root/.ssh /usr/share/bpi-r3
+mkdir -p /srv/share /etc/chrony/nts /etc/mosquitto/data /boot /root/.ssh /usr/share/bpi-r3
 chmod 750 /root
 chmod 700 /root/.ssh
 [ -f /root/.ssh/authorized_keys ] && chmod 600 /root/.ssh/authorized_keys
@@ -41,6 +41,15 @@ if grep -q '^chrony:' /etc/passwd; then
 	chown -R chrony:chrony /etc/chrony/nts
 	touch /etc/chrony/drift
 	chown chrony:chrony /etc/chrony/drift
+fi
+if grep -q '^mosquitto:' /etc/passwd; then
+	chown -R mosquitto:mosquitto /etc/mosquitto/data
+	[ -f /etc/mosquitto/passwd ] || ( umask 077; touch /etc/mosquitto/passwd )
+	chown mosquitto:mosquitto /etc/mosquitto/passwd
+	chmod 600 /etc/mosquitto/passwd
+fi
+if [ -f /etc/init.d/mosquitto ] && ! grep -q 'limits nofile' /etc/init.d/mosquitto; then
+	sed -i '/procd_set_param respawn/a\	procd_set_param limits nofile="4096 4096"' /etc/init.d/mosquitto
 fi
 
 # Ensure NVMe FAT32 boot partition (BPI-BOOT) auto-mounts at /boot
@@ -70,7 +79,7 @@ if [ -f /etc/config/uhttpd ]; then
 fi
 
 # Ensure core daemons are enabled (safe on upgrades if new service files were extracted)
-for svc in bpi-r3-perf bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon samba4 wsdd2 irqbalance ttyd sshd cron onud; do
+for svc in bpi-r3-perf bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon mosquitto samba4 wsdd2 irqbalance ttyd sshd cron onud; do
 	/etc/init.d/${svc} enable 2>/dev/null || true
 done
 for svc in sysntpd ubihealthd; do

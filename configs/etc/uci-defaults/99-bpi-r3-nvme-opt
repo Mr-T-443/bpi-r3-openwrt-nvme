@@ -14,6 +14,8 @@ if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
 	GOLDEN_LIST=""
 	for f in \
 		etc/chrony/chrony.conf \
+		etc/mosquitto/mosquitto.conf \
+		etc/mosquitto/passwd \
 		etc/samba/smb.conf.template \
 		etc/samba/smbpasswd \
 		etc/samba/secrets.tdb \
@@ -21,12 +23,14 @@ if [ ! -f /usr/share/bpi-r3/golden-files.tar.gz ]; then
 		etc/config/https-dns-proxy \
 		etc/config/ttyd \
 		etc/config/chrony \
+		etc/config/mosquitto \
 		etc/config/onu \
 		etc/asterisk/rtp.conf \
 		etc/hotplug.d/iface/95-samba4-ipv6 \
 		etc/hotplug.d/iface/95-voip-bsnl \
 		etc/avahi/avahi-daemon.conf \
 		etc/avahi/services/ntp.service \
+		etc/avahi/services/mqtt.service \
 		etc/ssh/sshd_config \
 		etc/ssh/ssh_host_ed25519_key \
 		etc/ssh/ssh_host_ed25519_key.pub \
