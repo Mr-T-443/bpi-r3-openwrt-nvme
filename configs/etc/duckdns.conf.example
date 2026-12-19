@@ -1,0 +1,4 @@
+# Copy to /etc/duckdns.conf (chmod 600 root:root) with your own DuckDNS values.
+# NEVER commit /etc/duckdns.conf or real tokens to Git.
+DUCKDNS_DOMAIN="your-subdomain"
+DUCKDNS_TOKEN="your-duckdns-token"

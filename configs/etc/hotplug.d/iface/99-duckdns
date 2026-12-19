@@ -1,0 +1,43 @@
+#!/bin/sh
+# Dual-stack DuckDNS updater for Banana Pi BPI-R3 (zero credentials baked in)
+# Reads DUCKDNS_DOMAIN and DUCKDNS_TOKEN from local-only /etc/duckdns.conf (0600 root:root).
+# Triggered automatically by netifd when 'wan', 'wan_6', or 'wan6' comes up or updates.
+# Manual test: FORCE=1 ACTION=ifup INTERFACE=wan /etc/hotplug.d/iface/99-duckdns
+
+[ "${INTERFACE:-}" = "wan" ] || [ "${INTERFACE:-}" = "wan_6" ] || [ "${INTERFACE:-}" = "wan6" ] || exit 0
+[ "${ACTION:-}" = "ifup" ] || [ "${ACTION:-}" = "ifupdate" ] || exit 0
+
+CONF="/etc/duckdns.conf"
+[ -r "$CONF" ] || exit 0
+# shellcheck disable=SC1090
+. "$CONF"
+[ -n "${DUCKDNS_DOMAIN:-}" ] && [ -n "${DUCKDNS_TOKEN:-}" ] || exit 0
+
+DEV="pppoe-wan"
+# Fetch live public IPv4 directly from pppoe-wan (fallback to netifd ifstatus)
+IP4="$(ip -4 addr show dev "$DEV" scope global 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n 1)"
+[ -n "$IP4" ] || IP4="$(ifstatus wan 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null || true)"
+
+# Fetch live global IPv6 directly from pppoe-wan (skip ULA fc00::/7 and deprecated)
+IP6="$(ip -6 addr show dev "$DEV" scope global -deprecated 2>/dev/null | awk '/inet6 / {print $2}' | cut -d/ -f1 | grep -viE '^f[cd]' | head -n 1)"
+[ -n "$IP6" ] || IP6="$(ifstatus wan_6 2>/dev/null | jsonfilter -e '@["ipv6-address"][0].address' 2>/dev/null || true)"
+
+[ -n "$IP4" ] || [ -n "$IP6" ] || exit 0
+
+STATE="/tmp/duckdns.last"
+CUR="${IP4}|${IP6}"
+if [ -f "$STATE" ] && [ "$(cat "$STATE" 2>/dev/null || true)" = "$CUR" ] && [ "${FORCE:-0}" != "1" ]; then
+	exit 0
+fi
+
+# Pass URL on stdin to curl so the token never appears in process argv
+URL="https://www.duckdns.org/update?domains=${DUCKDNS_DOMAIN}&token=${DUCKDNS_TOKEN}&ip=${IP4}&ipv6=${IP6}"
+RESP="$(printf 'url = "%s"\n' "$URL" | curl -fsS --max-time 15 --config - 2>&1 || true)"
+
+if [ "$RESP" = "OK" ]; then
+	printf '%s\n' "$CUR" > "$STATE"
+	logger -t duckdns "Updated ${DUCKDNS_DOMAIN}.duckdns.org (ipv4=${IP4:-none} ipv6=${IP6:-none}) -> OK"
+else
+	logger -t duckdns "Update FAILED for ${DUCKDNS_DOMAIN}.duckdns.org (ipv4=${IP4:-none} ipv6=${IP6:-none}) resp=${RESP}"
+	exit 1
+fi

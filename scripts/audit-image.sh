@@ -130,6 +130,7 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./etc/init.d/bpi-r3-rtc-pps \
 	./etc/init.d/bpi-r3-dnssec-time \
 	./etc/hotplug.d/iface/95-voip-bsnl \
+	./etc/hotplug.d/iface/99-duckdns \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
 	./etc/asterisk/pjsip.conf \
 	./lib/upgrade/zz-nvme-bpi-r3.sh \
@@ -367,7 +368,9 @@ for req_file in \
 	./www/luci-static/resources/view/status/rtc/rtc.css \
 	./www/luci-static/resources/view/status/include/26_rtc.js \
 	./etc/hotplug.d/iface/95-voip-bsnl \
+	./etc/hotplug.d/iface/99-duckdns \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
+	./etc/duckdns.conf.example \
 	./etc/config/siproxd \
 	./etc/asterisk/rtp.conf \
 	./etc/mosquitto/mosquitto.conf \
@@ -393,6 +396,7 @@ for sh_file in \
 	"${TMP}/etc/init.d/bpi-r3-rtc-pps" \
 	"${TMP}/etc/init.d/bpi-r3-dnssec-time" \
 	"${TMP}/etc/hotplug.d/iface/95-voip-bsnl" \
+	"${TMP}/etc/hotplug.d/iface/99-duckdns" \
 	"${TMP}/etc/hotplug.d/ntp/90-bpi-r3-dnssec-time" \
 	"${TMP}/lib/upgrade/zz-nvme-bpi-r3.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-apply-baseline.sh" \
