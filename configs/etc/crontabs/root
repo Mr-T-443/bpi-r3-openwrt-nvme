@@ -1,8 +1,10 @@
-# Banana Pi BPI-R3 Scheduled Maintenance Crontab
-# 1. Weekly Sunday 05:30: TRIM NVMe SSD blocks to maintain write performance & longevity
-30 5 * * 0 /sbin/fstrim -v / 2>&1 | logger -t bpi-r3-fstrim
-# Optional (uncomment if desired):
-# Daily 06:00 PPPoE clean redial (auto-skips if WAN is not PPPoE)
-# 0 6 * * * /usr/local/bin/bpi-r3-pppoe-redial.sh
-# Weekly Monday 06:00 outage-aware safe reboot
-# 0 6 * * 1 /usr/local/bin/bpi-r3-safe-reboot.sh
+# Banana Pi BPI-R3 Scheduled Maintenance Crontab (local TZ: IST-5:30 / Asia/Kolkata)
+
+# 1. Every 3 hours: sync NTP-disciplined system clock back to DS3231 RTC (/dev/rtc0)
+0 */3 * * * /usr/local/bin/bpi-r3-rtc-sync.sh
+
+# 2. Daily 06:00 AM (Tue-Sun): clean PPPoE IPv4+IPv6 redial (Monday handled by safe reboot)
+0 6 * * 0,2-6 /usr/local/bin/bpi-r3-pppoe-redial.sh
+
+# 3. Weekly Monday 06:00 AM: outage-aware safe reboot + DS3231 RTC sync + NVMe TRIM + sync
+0 6 * * 1 /usr/local/bin/bpi-r3-safe-reboot.sh

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Outage-aware safe reboot for Banana Pi BPI-R3
-# Delays scheduled reboots during ISP outages to preserve Chrony-disciplined time.
+# Delays scheduled reboots during ISP outages to preserve NTP-disciplined time.
+# Before rebooting: syncs DS3231 RTC, trims NVMe SSD (fstrim), stamps sysfixtime, syncs.
 # Usage:
 #   bpi-r3-safe-reboot.sh           # Delays until internet + Chrony NTP are up
 #   bpi-r3-safe-reboot.sh --check   # Dry-run check of internet & Chrony status
@@ -36,10 +37,14 @@ if [ "$MODE" = "--check" ]; then
 	else
 		echo "Internet : DOWN (scheduled reboot would auto-delay every ${RETRY_INTERVAL}s)"
 	fi
-	if chrony_is_synced; then
-		echo "Chrony   : SYNCED (stratum $(chronyc tracking 2>/dev/null | awk '/^Stratum/{print $3}'))"
+	if command -v chronyc >/dev/null 2>&1; then
+		if chrony_is_synced; then
+			echo "Chrony   : SYNCED (stratum $(chronyc tracking 2>/dev/null | awk '/^Stratum/{print $3}'))"
+		else
+			echo "Chrony   : NOT SYNCED / LOCAL HOLDOVER (stratum $(chronyc tracking 2>/dev/null | awk '/^Stratum/{print $3}'))"
+		fi
 	else
-		echo "Chrony   : NOT SYNCED / LOCAL HOLDOVER (stratum $(chronyc tracking 2>/dev/null | awk '/^Stratum/{print $3}'))"
+		echo "NTP      : BusyBox ntpd (Chrony not installed)"
 	fi
 	exit 0
 fi
@@ -59,7 +64,7 @@ if [ "$MODE" != "--force" ]; then
 	DELAYED=0
 	while ! internet_is_up; do
 		if [ "$DELAYED" -eq 0 ]; then
-			logger -t bpi-r3-cron "Internet outage detected — delaying reboot to preserve Chrony NTP time"
+			logger -t bpi-r3-cron "Internet outage detected — delaying reboot to preserve NTP time"
 			DELAYED=1
 		fi
 		if [ "$WAITED" -ge "$MAX_WAIT_SECONDS" ]; then
@@ -84,7 +89,16 @@ if [ "$MODE" != "--force" ]; then
 	done
 fi
 
-logger -t bpi-r3-cron "Saving timestamp and executing safe reboot"
+logger -t bpi-r3-cron "Syncing RTC, trimming NVMe, saving timestamp and executing safe reboot"
+if [ -x /usr/local/bin/bpi-r3-rtc-sync.sh ]; then
+	/usr/local/bin/bpi-r3-rtc-sync.sh
+fi
+FSTRIM_BIN=$(command -v fstrim 2>/dev/null || true)
+if [ -n "$FSTRIM_BIN" ]; then
+	"$FSTRIM_BIN" -v / 2>&1 | logger -t bpi-r3-fstrim
+else
+	logger -t bpi-r3-fstrim "fstrim not installed; skipping NVMe TRIM"
+fi
 touch /etc/sysfixtime.stamp
 sync
 sleep 3

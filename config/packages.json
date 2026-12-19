@@ -74,6 +74,7 @@
       "curl",
       "dnsmasq-full",
       "dosfstools",
+      "fstrim",
       "gpiod-tools",
       "i2c-tools",
       "irqbalance",

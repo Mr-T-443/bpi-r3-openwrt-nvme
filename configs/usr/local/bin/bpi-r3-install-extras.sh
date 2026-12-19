@@ -26,7 +26,7 @@ PKG_VPN="wireguard-tools luci-proto-wireguard qrencode"
 PKG_SQM="sqm-scripts luci-app-sqm tc-full"
 PKG_UPNP="miniupnpd-nftables luci-app-upnp"
 PKG_SSH_EXTRAS="openssh-client openssh-sftp-server openssh-sftp-avahi-service"
-PKG_DISK="fstrim gdisk lsblk nvme-cli parted rsync smartmontools wipefs"
+PKG_DISK="gdisk lsblk nvme-cli parted rsync smartmontools wipefs"
 PKG_NET_TOOLS="bind-dig bind-nslookup conntrack ethtool iftop ip-full iperf3 mtr-nojson socat tcpdump telnet-bsd"
 PKG_CLI="bc btop gawk htop jq less nano ncdu tmux tree"
 PKG_HW="adb lm-sensors pciutils picocom usbutils"
@@ -51,7 +51,7 @@ Groups:
   sqm          (3) SQM scripts + LuCI + tc-full
   upnp         (2) miniupnpd-nftables + LuCI
   ssh-extras   (3) openssh-client, SFTP server & Avahi service
-  disk         (8) fstrim, gdisk, lsblk, nvme-cli, parted, rsync, smartmontools, wipefs
+  disk         (7) gdisk, lsblk, nvme-cli, parted, rsync, smartmontools, wipefs
   net-tools   (11) bind-dig, bind-nslookup, conntrack, ethtool, iftop, ip-full, iperf3, mtr-nojson, socat, tcpdump, telnet-bsd
   cli         (10) bc, btop, gawk, htop, jq, less, nano, ncdu, tmux, tree
   hw           (5) adb, lm-sensors, pciutils, picocom, usbutils

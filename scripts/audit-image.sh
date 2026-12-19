@@ -137,6 +137,7 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./usr/local/bin/bpi-r3-factory-reset.sh \
 	./usr/local/bin/bpi-r3-install-extras.sh \
 	./usr/local/bin/bpi-r3-pppoe-redial.sh \
+	./usr/local/bin/bpi-r3-rtc-sync.sh \
 	./usr/local/bin/bpi-r3-safe-reboot.sh \
 	./usr/local/bin/bpi-r3-upgrade.sh 2>/dev/null || true
 
@@ -341,6 +342,7 @@ for req_file in \
 	./usr/local/bin/bpi-r3-install-extras.sh \
 	./usr/local/bin/bpi-r3-dns-check.sh \
 	./usr/local/bin/bpi-r3-pppoe-redial.sh \
+	./usr/local/bin/bpi-r3-rtc-sync.sh \
 	./usr/local/bin/bpi-r3-safe-reboot.sh \
 	./usr/local/bin/bpi-r3-upgrade.sh \
 	./etc/init.d/bpi-r3-perf \
@@ -385,6 +387,7 @@ for sh_file in \
 	"${TMP}/usr/local/bin/bpi-r3-factory-reset.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-install-extras.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-pppoe-redial.sh" \
+	"${TMP}/usr/local/bin/bpi-r3-rtc-sync.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-safe-reboot.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-upgrade.sh"; do
 	if [[ -f "$sh_file" ]] && sh -n "$sh_file"; then
