@@ -362,6 +362,7 @@ for req_file in \
 	./etc/config/rtc \
 	./usr/share/rpcd/ucode/luci.rtc \
 	./www/luci-static/resources/view/status/rtc/dashboard.js \
+	./www/luci-static/resources/view/status/rtc/chrony.js \
 	./www/luci-static/resources/view/status/rtc/rtc.css \
 	./www/luci-static/resources/view/status/include/26_rtc.js \
 	./etc/hotplug.d/iface/95-voip-bsnl \

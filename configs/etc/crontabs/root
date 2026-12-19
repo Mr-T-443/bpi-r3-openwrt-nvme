@@ -3,8 +3,11 @@
 # 1. Every 3 hours: sync NTP-disciplined system clock back to DS3231 RTC (/dev/rtc0)
 0 */3 * * * /usr/local/bin/bpi-r3-rtc-sync.sh
 
-# 2. Daily 06:00 AM (Tue-Sun): clean PPPoE IPv4+IPv6 redial (Monday handled by safe reboot)
+# 2. Daily 04:00 AM: keep /var/log/chrony tmpfs logs bounded (< 2 MiB) via cyclelogs
+0 4 * * * for f in /var/log/chrony/*.log; do [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 2097152 ] && : > "$f"; done; chronyc cyclelogs >/dev/null 2>&1 || true
+
+# 3. Daily 06:00 AM (Tue-Sun): clean PPPoE IPv4+IPv6 redial (Monday handled by safe reboot)
 0 6 * * 0,2-6 /usr/local/bin/bpi-r3-pppoe-redial.sh
 
-# 3. Weekly Monday 06:00 AM: outage-aware safe reboot + DS3231 RTC sync + NVMe TRIM + sync
+# 4. Weekly Monday 06:00 AM: outage-aware safe reboot + DS3231 RTC sync + NVMe TRIM + sync
 0 6 * * 1 /usr/local/bin/bpi-r3-safe-reboot.sh

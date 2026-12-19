@@ -127,6 +127,12 @@ CONFIG_PACKAGE_luci-app-onu=y
 CONFIG_PACKAGE_rtcd=y
 CONFIG_PACKAGE_luci-app-rtc=y
 
+# --- Dual-Stack MQTT Broker (TCP/1883 + WebSockets/9001), Client & mDNS (.local) ---
+CONFIG_PACKAGE_mosquitto-ssl=y
+CONFIG_PACKAGE_mosquitto-client-ssl=y
+CONFIG_PACKAGE_avahi-dbus-daemon=y
+CONFIG_PACKAGE_avahi-utils=y
+
 # --- NVMe Storage, Filesystems, USB & Optional Kernel Modules (baked for vermagic) ---
 CONFIG_PACKAGE_kmod-nvme=y
 CONFIG_PACKAGE_block-mount=y

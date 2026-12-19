@@ -7,9 +7,9 @@
   "storage_mode": "nvme-native",
   "wireless": false,
   "counts": {
-    "total_selected": 91,
+    "total_selected": 95,
     "core_locked": 49,
-    "added_and_optional": 38,
+    "added_and_optional": 42,
     "custom_added": 4,
     "excluded": 33,
     "superseded_core": 2,
@@ -68,6 +68,8 @@
       "usign"
     ],
     "added": [
+      "avahi-dbus-daemon",
+      "avahi-utils",
       "bash",
       "blkid",
       "block-mount",
@@ -103,6 +105,8 @@
       "luci-app-commands",
       "luci-app-irqbalance",
       "luci-app-ttyd",
+      "mosquitto-client-ssl",
+      "mosquitto-ssl",
       "openssh-server",
       "tar",
       "ttyd"
