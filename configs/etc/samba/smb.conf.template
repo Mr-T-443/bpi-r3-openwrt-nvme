@@ -20,14 +20,15 @@
 	map to guest = Never
 	passdb backend = smbpasswd
 
-	# Max LAN throughput on ARMv8 Cortex-A53 (client may still negotiate encryption)
+	# Max LAN throughput on ARMv8 Cortex-A53 (clients may still negotiate AES-128-GCM/CCM)
 	smb encrypt = default
 	server signing = default
 
-	# Network & kernel TCP auto-tuning (pairs with 16 MiB sysctl buffers)
-	socket options = IPTOS_LOWDELAY TCP_NODELAY SO_KEEPALIVE
+	# Network & kernel TCP auto-tuning (lets Linux scale 16 MiB sysctl buffers cleanly)
+	socket options = TCP_NODELAY SO_KEEPALIVE
 	deadtime = 15
 	max open files = 16384
+	large readwrite = yes
 
 	# High-performance async I/O (pairs with VFS io_uring), zero-copy splice/sendfile & RAM caching
 	aio read size = 1
@@ -37,12 +38,14 @@
 	getwd cache = yes
 	stat cache = yes
 
-	# Safe simultaneous multi-client locking (preserves data integrity — NO fake oplocks)
+	# Safe simultaneous multi-client locking, SMB2 leases & durable handles
 	strict locking = auto
 	oplocks = yes
 	level2 oplocks = yes
 	kernel oplocks = no
 	fake oplocks = no
+	smb2 leases = yes
+	durable handles = yes
 	strict sync = no
 	sync always = no
 

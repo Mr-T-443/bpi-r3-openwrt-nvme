@@ -1,15 +1,16 @@
 # ==============================================================================
 # Banana Pi BPI-R3 (MT7986A) — Lean Wired-Only Native NVMe OpenWrt Seed Config
 # Baseline: Official OpenWrt 25.12.6 Stable (mediatek/filogic, bananapi_bpi-r3)
-# Source of truth: config/packages.json (111 selected, 31 excluded)
+# Source of truth: config/packages.json (113 selected, 31 excluded)
 # Baked in: Native NVMe rootfs, IPv4/IPv6 dual-stack, PPPoE, Dual 2.5GbE SFP,
 #           SFP ONU telemetry/management (onud + luci-app-onu), DS3231 RTC/PPS/EEPROM
 #           (rtcd + luci-app-rtc), chrony-nts (dual NTP/NTS), siproxd (SIP/RTP VoIP proxy),
-#           mosquitto, avahi mDNS, dnsmasq-full, openssh-server + client/SFTP, SQM/CAKE
-#           + tc-full + LuCI, complete disk/FS tools (incl. f2fsck/mkf2fs), LuCI (HTTP)
-#           + ttyd + commands + irqbalance, bash, GPIO/I2C/RTC/PPS, all custom-kernel kmods, zero Wi-Fi.
-# Deferred: Run /usr/local/bin/bpi-r3-install-extras.sh after boot for 52 optional
-#           userspace packages (Asterisk, Samba4, DoH, VPN/UPnP UIs, CLI/net/hw tools).
+#           samba4-server + wsdd2 (io_uring SMB3 NAS, no LuCI), mosquitto, avahi mDNS,
+#           dnsmasq-full, openssh-server + client/SFTP, SQM/CAKE + tc-full + LuCI,
+#           complete disk/FS tools (incl. f2fsck/mkf2fs), LuCI (HTTP) + ttyd + commands
+#           + irqbalance, bash, GPIO/I2C/RTC/PPS, all custom-kernel kmods, zero Wi-Fi.
+# Deferred: Run /usr/local/bin/bpi-r3-install-extras.sh after boot for 50 optional
+#           userspace packages (Asterisk, luci-app-samba4, DoH, VPN/UPnP UIs, CLI/net/hw tools).
 # ==============================================================================
 
 # --- Target & Build System ---
@@ -130,6 +131,10 @@ CONFIG_PACKAGE_mosquitto-ssl=y
 CONFIG_PACKAGE_mosquitto-client-ssl=y
 CONFIG_PACKAGE_avahi-dbus-daemon=y
 CONFIG_PACKAGE_avahi-utils=y
+
+# --- NVMe SMB3 NAS (io_uring + WSD auto-discovery, no LuCI UI) ---
+CONFIG_PACKAGE_samba4-server=y
+CONFIG_PACKAGE_wsdd2=y
 
 # --- NVMe Storage, Filesystems, USB & Optional Kernel Modules (baked for vermagic) ---
 CONFIG_PACKAGE_kmod-nvme=y

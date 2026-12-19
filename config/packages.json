@@ -7,9 +7,9 @@
   "storage_mode": "nvme-native",
   "wireless": false,
   "counts": {
-    "total_selected": 111,
+    "total_selected": 113,
     "core_locked": 49,
-    "added_and_optional": 58,
+    "added_and_optional": 60,
     "custom_added": 4,
     "excluded": 31,
     "superseded_core": 2,
@@ -119,13 +119,15 @@
       "openssh-sftp-server",
       "parted",
       "rsync",
+      "samba4-server",
       "siproxd",
       "smartmontools",
       "sqm-scripts",
       "tar",
       "tc-full",
       "ttyd",
-      "wipefs"
+      "wipefs",
+      "wsdd2"
     ],
     "custom_added": [
       "luci-app-onu",
