@@ -23,12 +23,27 @@ cmd_on() {
 	sysctl -w net.ipv4.conf.all.send_redirects=0 >/dev/null 2>&1 || true
 	sysctl -w net.ipv4.conf."${LAN_DEV}".send_redirects=0 >/dev/null 2>&1 || true
 
+	# Demote any metric-0 default route (e.g. pppoe-wan) to metric 10 so failover metric 5 wins
+	while read -r line; do
+		case "$line" in
+			""|*"via ${BACKUP_GW} dev ${LAN_DEV}"*|*" metric "*) continue ;;
+		esac
+		set -- $line
+		if [ "${2:-}" = "via" ] && [ "${4:-}" = "dev" ]; then
+			ip route replace default via "$3" dev "$5" metric 10 2>/dev/null || true
+			ip route del default via "$3" dev "$5" metric 0 2>/dev/null || true
+		fi
+	done <<EOF
+$(ip -4 route show default 2>/dev/null || true)
+EOF
+
 	# Add higher-priority default route via ont-nokia (keeps pppoe-wan intact underneath)
 	ip route replace default via "$BACKUP_GW" dev "$LAN_DEV" metric "$METRIC"
+	ip route flush cache 2>/dev/null || true
 	echo "on" > "$STATE"
 	logger -t bpi-r3-failover "ENABLED failover via ${BACKUP_GW} (${LAN_DEV}, metric ${METRIC})"
 
-	if ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; then
+	if ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1 || { sleep 1; ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; }; then
 		echo "FAILOVER ON: whole-house internet routed via ont-nokia (${BACKUP_GW}) — 1.1.1.1 OK"
 	else
 		echo "WARNING: failover route active via ${BACKUP_GW}, but 1.1.1.1 ping timed out." >&2
@@ -37,7 +52,8 @@ cmd_on() {
 
 cmd_off() {
 	ip route del default via "$BACKUP_GW" dev "$LAN_DEV" metric "$METRIC" 2>/dev/null || true
-	while ip route del default via "$BACKUP_GW" dev "$LAN_DEV" 2>/dev/null; do :; done
+	ip route del default via "$BACKUP_GW" dev "$LAN_DEV" metric 0 2>/dev/null || true
+	ip route flush cache 2>/dev/null || true
 
 	sysctl -w net.ipv4.conf.all.send_redirects=1 >/dev/null 2>&1 || true
 	sysctl -w net.ipv4.conf."${LAN_DEV}".send_redirects=1 >/dev/null 2>&1 || true
