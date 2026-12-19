@@ -1,0 +1,278 @@
+name: Build BPI-R3 SPI-NAND Rescue Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional stable OpenWrt tag (e.g. v25.12.6). Leave empty to auto-detect latest stable.'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bpi-r3-nand-rescue
+  cancel-in-progress: false
+
+jobs:
+  build-nand-rescue:
+    name: Build & Publish SPI-NAND Rescue
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      CCACHE_MAXSIZE: 3G
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Resolve target OpenWrt stable tag
+        id: meta
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ -n "${REQUESTED_TAG}" ]]; then
+            TARGET_TAG="${REQUESTED_TAG}"
+          else
+            TARGET_TAG=$(git ls-remote --tags --refs https://github.com/openwrt/openwrt.git 'refs/tags/v[0-9]*.[0-9]*.[0-9]*' \
+              | awk -F/ '{print $3}' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+              | sort -V \
+              | tail -n 1)
+          fi
+          if [[ -z "${TARGET_TAG}" ]]; then
+            echo "ERROR: Could not resolve stable OpenWrt tag." >&2
+            exit 1
+          fi
+          VER="${TARGET_TAG#v}"
+          FEED_BRANCH="openwrt-${VER%.*}"
+          RELEASE_TAG="nand-rescue-${TARGET_TAG}"
+          {
+            echo "target_tag=${TARGET_TAG}"
+            echo "ver=${VER}"
+            echo "feed_branch=${FEED_BRANCH}"
+            echo "release_tag=${RELEASE_TAG}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Resolved: ${TARGET_TAG} (feeds=${FEED_BRANCH}, release=${RELEASE_TAG})"
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/lib/android \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gettext git \
+            libncurses-dev libssl-dev libelf-dev python3 python3-setuptools \
+            perl patch bzip2 xz-utils rsync swig unzip zlib1g-dev file \
+            wget ccache u-boot-tools device-tree-compiler jq zstd time xsltproc
+
+      - name: Restore NAND rescue download cache
+        id: cache-dl
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/nand-dl
+          key: openwrt-nand-rescue-dl-${{ steps.meta.outputs.target_tag }}-${{ hashFiles('config/diffconfig-nand-rescue') }}
+          restore-keys: |
+            openwrt-nand-rescue-dl-${{ steps.meta.outputs.target_tag }}-
+
+      - name: Restore NAND rescue ccache
+        id: cache-ccache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/nand-ccache
+          key: openwrt-nand-rescue-ccache-${{ steps.meta.outputs.target_tag }}-${{ hashFiles('config/diffconfig-nand-rescue', 'patches/kernel/999-net-phy-sfp-hsgq-odi-xpon-ignore-los.patch') }}
+          restore-keys: |
+            openwrt-nand-rescue-ccache-${{ steps.meta.outputs.target_tag }}-
+
+      - name: Clone OpenWrt, apply SFP patch, configure & compile SPI-NAND rescue
+        run: |
+          set -euo pipefail
+          export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+          REPO_DIR="${GITHUB_WORKSPACE}"
+          TAG="${{ steps.meta.outputs.target_tag }}"
+          FEED_BRANCH="${{ steps.meta.outputs.feed_branch }}"
+          WT="${RUNNER_TEMP}/openwrt-nand-${TAG}"
+          DL="${RUNNER_TEMP}/nand-dl"
+          CC="${RUNNER_TEMP}/nand-ccache"
+          OUT="${RUNNER_TEMP}/nand-out"
+          mkdir -p "$DL" "$CC" "$OUT"
+
+          git clone --depth 1 --branch "$TAG" https://github.com/openwrt/openwrt.git "$WT"
+          ln -s "$DL" "${WT}/dl"
+          ln -s "$CC" "${WT}/.ccache"
+          cd "$WT"
+
+          ccache -M "$CCACHE_MAXSIZE" >/dev/null || true
+
+          # Update feeds matching stable branch
+          sed -E "s/(\^[0-9a-fA-F]+|;[^[:space:]]+)$/;${FEED_BRANCH}/g" feeds.conf.default > feeds.conf
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+          # Apply ONLY the HSGQ/ODI XPON SFP RX_LOS kernel patch
+          KCFG=$(ls -1 target/linux/mediatek/filogic/config-* | sort -V | tail -n 1)
+          KVER_MM="${KCFG##*config-}"
+          KPATCH_DST="target/linux/mediatek/patches-${KVER_MM}"
+          cp -a "${REPO_DIR}/patches/kernel/999-net-phy-sfp-hsgq-odi-xpon-ignore-los.patch" "${KPATCH_DST}/"
+          echo "Staged SFP patch into ${KPATCH_DST}/ (kernel ${KVER_MM})"
+
+          # Expand minimal NAND rescue config & enforce Wi-Fi exclusions
+          cp -f "${REPO_DIR}/config/diffconfig-nand-rescue" .config
+          make defconfig
+
+          WIFI_EXCL=(
+            CONFIG_PACKAGE_hostapd-common
+            CONFIG_PACKAGE_iw
+            CONFIG_PACKAGE_kmod-cfg80211
+            CONFIG_PACKAGE_kmod-mac80211
+            CONFIG_PACKAGE_kmod-mt7915e
+            CONFIG_PACKAGE_kmod-mt7986-firmware
+            CONFIG_PACKAGE_mt7986-wo-firmware
+            CONFIG_PACKAGE_ucode-mod-nl80211
+            CONFIG_PACKAGE_wifi-scripts
+            CONFIG_PACKAGE_wireless-regdb
+            CONFIG_PACKAGE_wpad-basic-mbedtls
+            CONFIG_DRIVER_11AC_SUPPORT
+            CONFIG_DRIVER_11AX_SUPPORT
+          )
+          for pass in 1 2; do
+            for sym in "${WIFI_EXCL[@]}"; do
+              sed -i "s/^${sym}=y/# ${sym} is not set/" .config
+            done
+            make defconfig
+          done
+          for sym in "${WIFI_EXCL[@]}"; do
+            if grep -q "^${sym}=y" .config; then
+              echo "ERROR: Excluded Wi-Fi symbol ${sym} remained enabled!" >&2
+              exit 1
+            fi
+          done
+
+          # Verify required rescue packages are enabled
+          for req in \
+            CONFIG_PACKAGE_kmod-nvme \
+            CONFIG_PACKAGE_kmod-fs-ext4 \
+            CONFIG_PACKAGE_kmod-fs-vfat \
+            CONFIG_PACKAGE_e2fsprogs \
+            CONFIG_PACKAGE_dosfstools \
+            CONFIG_PACKAGE_f2fsck \
+            CONFIG_PACKAGE_mkf2fs \
+            CONFIG_PACKAGE_fstrim \
+            CONFIG_PACKAGE_nvme-cli \
+            CONFIG_PACKAGE_parted \
+            CONFIG_PACKAGE_gdisk \
+            CONFIG_PACKAGE_lsblk \
+            CONFIG_PACKAGE_wipefs \
+            CONFIG_PACKAGE_rsync \
+            CONFIG_PACKAGE_curl \
+            CONFIG_PACKAGE_tar \
+            CONFIG_PACKAGE_luci; do
+            grep -qx "${req}=y" .config || { echo "ERROR: Required symbol ${req} missing!" >&2; exit 1; }
+          done
+
+          JOBS="$(( $(nproc) + 1 ))"
+          make -j"${JOBS}" download || make -j2 download
+          make -j"${JOBS}" || make -j1 V=s
+
+          IMG_DIR="bin/targets/mediatek/filogic"
+          SRC_ITB="${IMG_DIR}/openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb"
+          if [[ ! -s "$SRC_ITB" ]]; then
+            echo "ERROR: Missing output image ${SRC_ITB}" >&2
+            exit 1
+          fi
+          mkimage -l "$SRC_ITB" | grep -q 'kernel-1' || { echo "ERROR: Invalid FIT image!" >&2; exit 1; }
+          BYTES=$(stat -c%s "$SRC_ITB")
+          if (( BYTES < 8 * 1048576 || BYTES > 48 * 1048576 )); then
+            echo "ERROR: Unexpected NAND rescue image size: ${BYTES} bytes" >&2
+            exit 1
+          fi
+
+          # Verify SFP patch compiled cleanly into kernel module
+          SFP_KO=$(find build_dir/target-* -name sfp.ko -path '*/linux-*/drivers/net/phy/sfp.ko' | head -n 1 || true)
+          if [[ -n "$SFP_KO" ]]; then
+            strings "$SFP_KO" | grep -q 'HSGQ-XPON-Stick' || { echo "ERROR: HSGQ quirk missing in sfp.ko!" >&2; exit 1; }
+            strings "$SFP_KO" | grep -q 'DFP-34X-2C2' || { echo "ERROR: ODI quirk missing in sfp.ko!" >&2; exit 1; }
+            echo "Verified HSGQ-XPON-Stick and ODI DFP-34X-2C2 strings in sfp.ko"
+          fi
+
+          VER="${{ steps.meta.outputs.ver }}"
+          DST_ITB="openwrt-${VER}-bpi-r3-nand-rescue-squashfs-sysupgrade.itb"
+          cp -a "$SRC_ITB" "${OUT}/${DST_ITB}"
+          cp -a "${IMG_DIR}/openwrt-mediatek-filogic-bananapi_bpi-r3.manifest" "${OUT}/packages.manifest"
+          ./scripts/diffconfig.sh > "${OUT}/diffconfig.actual"
+          (
+            cd "$OUT"
+            sha256sum "${DST_ITB}" packages.manifest diffconfig.actual > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          ls -lh "$OUT"
+
+      - name: Save NAND rescue download cache
+        if: always() && steps.cache-dl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/nand-dl
+          key: openwrt-nand-rescue-dl-${{ steps.meta.outputs.target_tag }}-${{ hashFiles('config/diffconfig-nand-rescue') }}
+
+      - name: Save NAND rescue ccache
+        if: always() && steps.cache-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/nand-ccache
+          key: openwrt-nand-rescue-ccache-${{ steps.meta.outputs.target_tag }}-${{ hashFiles('config/diffconfig-nand-rescue', 'patches/kernel/999-net-phy-sfp-hsgq-odi-xpon-ignore-los.patch') }}
+
+      - name: Publish SPI-NAND Rescue GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OUT="${RUNNER_TEMP}/nand-out"
+          TARGET_TAG="${{ steps.meta.outputs.target_tag }}"
+          VER="${{ steps.meta.outputs.ver }}"
+          REL_TAG="${{ steps.meta.outputs.release_tag }}"
+          ITB="openwrt-${VER}-bpi-r3-nand-rescue-squashfs-sysupgrade.itb"
+          PKG_COUNT=$(wc -l < "${OUT}/packages.manifest")
+
+          cat > "${RUNNER_TEMP}/nand-notes.md" << NOTES_EOF
+          ## Banana Pi BPI-R3 SPI-NAND Rescue — OpenWrt ${TARGET_TAG} Stable
+
+          Minimal stock OpenWrt **${TARGET_TAG}** SPI-NAND rescue image for **Banana Pi BPI-R3** (\`mediatek/filogic\`, \`bananapi_bpi-r3\`). Zero custom daemons, zero custom overlays, zero Wi-Fi — designed purely as a clean, reliable backup and NVMe recovery OS.
+
+          ### What is included
+          - **Stock OpenWrt Core:** \`dropbear\`, plain \`dnsmasq\`, \`firewall4\`, \`luci\` (HTTP), \`ppp-mod-pppoe\`, \`odhcp6c\`/\`odhcpd-ipv6only\`, \`kmod-sfp\`, \`kmod-nft-offload\`, \`kmod-usb3\` (\`${PKG_COUNT}\` installed packages total)
+          - **Only Custom Kernel Patch:** \`999-net-phy-sfp-hsgq-odi-xpon-ignore-los.patch\` (\`HSGQ-XPON-Stick\` & \`ODI DFP-34X-2C2\` 2500base-X + \`RX_LOS\` fix so live fiber works in rescue mode)
+          - **Rescue / NVMe / Disk / FS Tools:** \`kmod-nvme\`, \`kmod-fs-ext4\`, \`kmod-fs-vfat\`, \`kmod-fs-exfat\`, \`kmod-nls-{cp437,iso8859-1,utf8}\`, \`kmod-usb-storage\`, \`kmod-usb-storage-uas\`, \`e2fsprogs\`, \`dosfstools\`, \`f2fsck\`, \`mkf2fs\`, \`fstrim\`, \`blkid\`, \`block-mount\`, \`gdisk\`, \`lsblk\`, \`nvme-cli\`, \`parted\`, \`wipefs\`, \`curl\`, \`rsync\`, \`tar\`
+          - **Excluded:** All 11 Wi-Fi packages (\`kmod-mt7915e\`, \`kmod-mt7986-firmware\`, \`mt7986-wo-firmware\`, \`wpad-basic-mbedtls\`, \`mac80211\`, \`cfg80211\`, \`hostapd-common\`, \`iw\`, \`wifi-scripts\`, \`wireless-regdb\`, \`ucode-mod-nl80211\`)
+
+          ### Flashing safely onto SPI-NAND
+          1. Boot the BPI-R3 from **SPI-NAND** (do **not** flash this from NVMe).
+          2. Verify checksum: \`sha256sum -c SHA256SUMS\`
+          3. Flash **only** the sysupgrade FIT image (leaves \`bl2\`/\`fip\` bootloader untouched):
+             \`\`\`sh
+             sysupgrade -T /tmp/${ITB}
+             sysupgrade -n /tmp/${ITB}
+             \`\`\`
+          4. Keep rescue minimal (\`192.168.1.1\` LAN + optional PPPoE WAN only). Do **not** restore your full NVMe backup tarball onto SPI-NAND rescue.
+          NOTES_EOF
+          sed -i 's/^          //' "${RUNNER_TEMP}/nand-notes.md"
+
+          if gh release view "$REL_TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "$REL_TAG" "${OUT}"/* --clobber --repo "${GITHUB_REPOSITORY}"
+            gh release edit "$REL_TAG" --title "BPI-R3 SPI-NAND Rescue (${TARGET_TAG})" --notes-file "${RUNNER_TEMP}/nand-notes.md" --repo "${GITHUB_REPOSITORY}"
+          else
+            gh release create "$REL_TAG" "${OUT}"/* \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "BPI-R3 SPI-NAND Rescue (${TARGET_TAG})" \
+              --notes-file "${RUNNER_TEMP}/nand-notes.md"
+          fi

@@ -1,0 +1,67 @@
+# ==============================================================================
+# Banana Pi BPI-R3 (MT7986A) — Minimal SPI-NAND Rescue Seed Config
+# Stock OpenWrt stable + HSGQ/ODI XPON SFP RX_LOS kernel patch + NVMe/disk/FS
+# rescue tools. Zero Wi-Fi, zero custom daemons, zero custom overlays.
+# Output: openwrt-mediatek-filogic-bananapi_bpi-r3-squashfs-sysupgrade.itb
+# ==============================================================================
+
+# --- Target & Build System ---
+CONFIG_TARGET_mediatek=y
+CONFIG_TARGET_mediatek_filogic=y
+CONFIG_TARGET_mediatek_filogic_DEVICE_bananapi_bpi-r3=y
+CONFIG_DEVEL=y
+CONFIG_CCACHE=y
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
+
+# --- Exclude ALL Wi-Fi drivers, firmware & management (11 packages) ---
+# CONFIG_PACKAGE_hostapd-common is not set
+# CONFIG_PACKAGE_iw is not set
+# CONFIG_PACKAGE_kmod-cfg80211 is not set
+# CONFIG_PACKAGE_kmod-mac80211 is not set
+# CONFIG_PACKAGE_kmod-mt7915e is not set
+# CONFIG_PACKAGE_kmod-mt7986-firmware is not set
+# CONFIG_PACKAGE_mt7986-wo-firmware is not set
+# CONFIG_PACKAGE_ucode-mod-nl80211 is not set
+# CONFIG_PACKAGE_wifi-scripts is not set
+# CONFIG_PACKAGE_wireless-regdb is not set
+# CONFIG_PACKAGE_wpad-basic-mbedtls is not set
+# CONFIG_DRIVER_11AC_SUPPORT is not set
+# CONFIG_DRIVER_11AX_SUPPORT is not set
+
+# --- Keep Stock Core Networking & LuCI (HTTP) ---
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_luci-app-firewall=y
+CONFIG_PACKAGE_luci-app-package-manager=y
+CONFIG_PACKAGE_luci-proto-ipv6=y
+CONFIG_PACKAGE_luci-proto-ppp=y
+
+# --- Rescue: NVMe, Filesystems & USB Storage Kernel Modules ---
+CONFIG_PACKAGE_kmod-nvme=y
+CONFIG_PACKAGE_kmod-fs-ext4=y
+CONFIG_PACKAGE_kmod-fs-vfat=y
+CONFIG_PACKAGE_kmod-fs-exfat=y
+CONFIG_PACKAGE_kmod-nls-cp437=y
+CONFIG_PACKAGE_kmod-nls-iso8859-1=y
+CONFIG_PACKAGE_kmod-nls-utf8=y
+CONFIG_PACKAGE_kmod-usb-storage=y
+CONFIG_PACKAGE_kmod-usb-storage-uas=y
+
+# --- Rescue: Disk, Partition, Filesystem & Transfer Utilities ---
+CONFIG_PACKAGE_e2fsprogs=y
+CONFIG_PACKAGE_dosfstools=y
+CONFIG_PACKAGE_f2fsck=y
+CONFIG_PACKAGE_mkf2fs=y
+CONFIG_PACKAGE_fstrim=y
+CONFIG_PACKAGE_blkid=y
+CONFIG_PACKAGE_block-mount=y
+CONFIG_PACKAGE_gdisk=y
+CONFIG_PACKAGE_lsblk=y
+CONFIG_PACKAGE_nvme-cli=y
+CONFIG_PACKAGE_parted=y
+CONFIG_PACKAGE_wipefs=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_rsync=y
+CONFIG_PACKAGE_tar=y
+CONFIG_PACKAGE_TAR_POSIX_ACL=y
+CONFIG_PACKAGE_TAR_XATTR=y
+CONFIG_PACKAGE_TAR_GZIP=y
