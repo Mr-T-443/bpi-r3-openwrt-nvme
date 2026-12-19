@@ -346,6 +346,7 @@ for req_file in \
 	./usr/local/bin/bpi-r3-rtc-sync.sh \
 	./usr/local/bin/bpi-r3-safe-reboot.sh \
 	./usr/local/bin/bpi-r3-upgrade.sh \
+	./usr/local/bin/bpi-r3-wg-setup.sh \
 	./etc/init.d/bpi-r3-perf \
 	./etc/init.d/bpi-r3-chrony-nts \
 	./etc/init.d/bpi-r3-rtc-pps \
@@ -401,7 +402,8 @@ for sh_file in \
 	"${TMP}/usr/local/bin/bpi-r3-pppoe-redial.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-rtc-sync.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-safe-reboot.sh" \
-	"${TMP}/usr/local/bin/bpi-r3-upgrade.sh"; do
+	"${TMP}/usr/local/bin/bpi-r3-upgrade.sh" \
+	"${TMP}/usr/local/bin/bpi-r3-wg-setup.sh"; do
 	if [[ -f "$sh_file" ]] && sh -n "$sh_file"; then
 		pass "POSIX sh syntax OK: $(basename "$sh_file")"
 	else

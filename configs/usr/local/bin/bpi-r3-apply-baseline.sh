@@ -146,6 +146,10 @@ if ! uci -q get network.voip >/dev/null 2>&1; then
 	uci set network.voip.peerdns='0'
 	uci set network.voip.multipath='off'
 fi
+# Strict DoH-only: prevent WAN/WAN6 from injecting ISP plaintext DNS servers
+for wif in wan wan6; do
+	uci -q get "network.${wif}" >/dev/null 2>&1 && uci set "network.${wif}.peerdns=0"
+done
 uci commit network
 
 LAN4=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
@@ -167,10 +171,14 @@ if uci -q get dhcp.@dnsmasq[0] >/dev/null 2>&1; then
 	uci set dhcp.@dnsmasq[0].localise_queries='1'
 	uci set dhcp.@dnsmasq[0].rebind_protection='1'
 	uci set dhcp.@dnsmasq[0].rebind_localhost='1'
-	uci set dhcp.@dnsmasq[0].cachesize='1500'
+	uci set dhcp.@dnsmasq[0].cachesize='8192'
+	uci set dhcp.@dnsmasq[0].min_cache_ttl='60'
+	uci set dhcp.@dnsmasq[0].ednspacket_max='1232'
+	uci set dhcp.@dnsmasq[0].allservers='0'
 	uci set dhcp.@dnsmasq[0].dnssec='1'
 	uci set dhcp.@dnsmasq[0].dnsseccheckunsigned='1'
-	uci set dhcp.@dnsmasq[0].noresolv='0'
+	# Strict DoH-only: never fall back to plaintext ISP resolv.conf.auto
+	uci set dhcp.@dnsmasq[0].noresolv='1'
 	uci -q delete dhcp.@dnsmasq[0].server || true
 	uci -q delete dhcp.@dnsmasq[0].doh_server || true
 	uci -q delete dhcp.@dnsmasq[0].doh_backup_server || true
@@ -216,7 +224,7 @@ EOF
 if uci -q get firewall.@defaults[0] >/dev/null 2>&1; then
 	uci set firewall.@defaults[0].flow_offloading='1'
 	uci set firewall.@defaults[0].flow_offloading_hw='1'
-	for zone in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p"); do
+	for zone in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='\(lan\|wan\)'$/\1/p"); do
 		uci set firewall.${zone}.mtu_fix='1'
 	done
 	# Clean up legacy static SFP ONU firewall rules; onud manages Allow-SFP-ONU-UDP (UDP/4177) dynamically via procd/fw4

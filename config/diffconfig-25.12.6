@@ -1,16 +1,17 @@
 # ==============================================================================
 # Banana Pi BPI-R3 (MT7986A) — Lean Wired-Only Native NVMe OpenWrt Seed Config
 # Baseline: Official OpenWrt 25.12.6 Stable (mediatek/filogic, bananapi_bpi-r3)
-# Source of truth: config/packages.json (113 selected, 31 excluded)
+# Source of truth: config/packages.json (119 selected, 31 excluded)
 # Baked in: Native NVMe rootfs, IPv4/IPv6 dual-stack, PPPoE, Dual 2.5GbE SFP,
 #           SFP ONU telemetry/management (onud + luci-app-onu), DS3231 RTC/PPS/EEPROM
 #           (rtcd + luci-app-rtc), chrony-nts (dual NTP/NTS), siproxd (SIP/RTP VoIP proxy),
 #           samba4-server + wsdd2 (io_uring SMB3 NAS, no LuCI), mosquitto, avahi mDNS,
-#           dnsmasq-full, openssh-server + client/SFTP, SQM/CAKE + tc-full + LuCI,
+#           dnsmasq-full + https-dns-proxy (strict DoH + LuCI), WireGuard + LuCI + qrencode,
+#           openssh-server + client/SFTP, SQM/CAKE + tc-full + LuCI,
 #           complete disk/FS tools (incl. f2fsck/mkf2fs), LuCI (HTTP) + ttyd + commands
 #           + irqbalance, bash, GPIO/I2C/RTC/PPS, all custom-kernel kmods, zero Wi-Fi.
-# Deferred: Run /usr/local/bin/bpi-r3-install-extras.sh after boot for 50 optional
-#           userspace packages (Asterisk, luci-app-samba4, DoH, VPN/UPnP UIs, CLI/net/hw tools).
+# Deferred: Run /usr/local/bin/bpi-r3-install-extras.sh after boot for 44 optional
+#           userspace packages (Asterisk, luci-app-samba4, UPnP, CLI/net/hw tools).
 # ==============================================================================
 
 # --- Target & Build System ---
@@ -104,6 +105,9 @@ CONFIG_PACKAGE_dnsmasq_full_dhcpv6=y
 CONFIG_PACKAGE_dnsmasq_full_dnssec=y
 CONFIG_PACKAGE_dnsmasq_full_nftset=y
 CONFIG_PACKAGE_dnsmasq_full_noid=y
+CONFIG_PACKAGE_ca-certificates=y
+CONFIG_PACKAGE_https-dns-proxy=y
+CONFIG_PACKAGE_luci-app-https-dns-proxy=y
 CONFIG_PACKAGE_openssh-server=y
 
 # --- LuCI Web UI & Requested Built-in Extras ---
@@ -172,6 +176,9 @@ CONFIG_PACKAGE_kmod-usb-serial-ch341=y
 CONFIG_PACKAGE_kmod-usb-serial-cp210x=y
 CONFIG_PACKAGE_kmod-usb-serial-ftdi=y
 CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_wireguard-tools=y
+CONFIG_PACKAGE_luci-proto-wireguard=y
+CONFIG_PACKAGE_qrencode=y
 CONFIG_PACKAGE_kmod-sched-core=y
 CONFIG_PACKAGE_kmod-sched-cake=y
 CONFIG_PACKAGE_sqm-scripts=y
