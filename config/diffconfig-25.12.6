@@ -1,15 +1,15 @@
 # ==============================================================================
 # Banana Pi BPI-R3 (MT7986A) — Lean Wired-Only Native NVMe OpenWrt Seed Config
 # Baseline: Official OpenWrt 25.12.6 Stable (mediatek/filogic, bananapi_bpi-r3)
-# Source of truth: config/packages.json (86 selected, 33 excluded)
+# Source of truth: config/packages.json (110 selected, 31 excluded)
 # Baked in: Native NVMe rootfs, IPv4/IPv6 dual-stack, PPPoE, Dual 2.5GbE SFP,
-#           SFP ONU telemetry/management (onud + luci-app-onu), dnsmasq-full,
-#           openssh-server, LuCI (HTTP) + ttyd + commands + irqbalance, bash,
-#           GPIO/I2C/RTC/PPS (DS1307/DS3231 + pps-gpio), all custom-kernel kmods
-#           (WireGuard, CAKE/BBR, USB, USB-ACM, USB-serial, exFAT/UTF-8), zero Wi-Fi.
-# Deferred: Run /usr/local/bin/bpi-r3-install-extras.sh after boot for optional
-#           userspace packages (Asterisk, Samba4, Mosquitto, DoH, Avahi, Chrony,
-#           VPN/SQM/UPnP UIs, CLI/debug tools).
+#           SFP ONU telemetry/management (onud + luci-app-onu), DS3231 RTC/PPS/EEPROM
+#           (rtcd + luci-app-rtc), chrony-nts (dual NTP/NTS), mosquitto, avahi mDNS,
+#           dnsmasq-full, openssh-server + client/SFTP, SQM/CAKE + tc-full + LuCI,
+#           complete disk/FS tools (incl. f2fsck/mkf2fs), LuCI (HTTP) + ttyd + commands
+#           + irqbalance, bash, GPIO/I2C/RTC/PPS, all custom-kernel kmods, zero Wi-Fi.
+# Deferred: Run /usr/local/bin/bpi-r3-install-extras.sh after boot for 52 optional
+#           userspace packages (Asterisk, Samba4, DoH, VPN/UPnP UIs, CLI/net/hw tools).
 # ==============================================================================
 
 # --- Target & Build System ---
@@ -39,7 +39,7 @@ CONFIG_PKG_FORTIFY_SOURCE_2=y
 # CONFIG_PKG_FORTIFY_SOURCE_1 is not set
 CONFIG_PKG_RELRO_FULL=y
 
-# --- Explicit Exclusions (33 packages — matches config/packages.json) ---
+# --- Explicit Exclusions (31 packages — matches config/packages.json) ---
 # Wireless stack & firmware
 # CONFIG_PACKAGE_kmod-mt7915e is not set
 # CONFIG_PACKAGE_kmod-mt7986-firmware is not set
@@ -60,8 +60,6 @@ CONFIG_PKG_RELRO_FULL=y
 # CONFIG_PACKAGE_dropbear is not set
 
 # Excluded default/release packages
-# CONFIG_PACKAGE_f2fsck is not set
-# CONFIG_PACKAGE_mkf2fs is not set
 # CONFIG_PACKAGE_luci-ssl is not set
 # CONFIG_PACKAGE_attendedsysupgrade-common is not set
 # CONFIG_PACKAGE_luci-app-attendedsysupgrade is not set
@@ -138,7 +136,16 @@ CONFIG_PACKAGE_kmod-nvme=y
 CONFIG_PACKAGE_block-mount=y
 CONFIG_PACKAGE_dosfstools=y
 CONFIG_PACKAGE_e2fsprogs=y
+CONFIG_PACKAGE_f2fsck=y
+CONFIG_PACKAGE_mkf2fs=y
 CONFIG_PACKAGE_blkid=y
+CONFIG_PACKAGE_gdisk=y
+CONFIG_PACKAGE_lsblk=y
+CONFIG_PACKAGE_nvme-cli=y
+CONFIG_PACKAGE_parted=y
+CONFIG_PACKAGE_rsync=y
+CONFIG_PACKAGE_smartmontools=y
+CONFIG_PACKAGE_wipefs=y
 CONFIG_PACKAGE_tar=y
 CONFIG_PACKAGE_TAR_POSIX_ACL=y
 CONFIG_PACKAGE_TAR_XATTR=y
@@ -162,7 +169,15 @@ CONFIG_PACKAGE_kmod-usb-serial-ftdi=y
 CONFIG_PACKAGE_kmod-wireguard=y
 CONFIG_PACKAGE_kmod-sched-core=y
 CONFIG_PACKAGE_kmod-sched-cake=y
+CONFIG_PACKAGE_sqm-scripts=y
+CONFIG_PACKAGE_luci-app-sqm=y
+CONFIG_PACKAGE_tc-full=y
 CONFIG_PACKAGE_kmod-tcp-bbr=y
+
+# --- SSH Extras (client, SFTP server & Avahi SFTP advertisement) ---
+CONFIG_PACKAGE_openssh-client=y
+CONFIG_PACKAGE_openssh-sftp-server=y
+CONFIG_PACKAGE_openssh-sftp-avahi-service=y
 
 # --- Minimal Utilities, Shell & GPIO/I2C/RTC/PPS Support ---
 CONFIG_PACKAGE_curl=y
