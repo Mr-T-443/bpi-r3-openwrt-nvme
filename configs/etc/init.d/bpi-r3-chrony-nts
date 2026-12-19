@@ -8,14 +8,14 @@
 START=14
 
 start() {
-	mkdir -p /var/etc/chrony.d /etc/chrony/nts
+	mkdir -p /var/etc/chrony.d /etc/chrony/nts /var/log/chrony
 
 	# Allow chrony (privdrop user) to write /etc/chrony/drift.tmp while keeping chrony.conf root-owned
 	if grep -q '^chrony:' /etc/group 2>/dev/null; then
 		chown root:chrony /etc/chrony 2>/dev/null || true
 		chmod 775 /etc/chrony 2>/dev/null || true
-		chown chrony:chrony /etc/chrony/nts 2>/dev/null || true
-		chmod 750 /etc/chrony/nts 2>/dev/null || true
+		chown chrony:chrony /etc/chrony/nts /var/log/chrony 2>/dev/null || true
+		chmod 750 /etc/chrony/nts /var/log/chrony 2>/dev/null || true
 		[ -e /etc/chrony/drift ] && chown chrony:chrony /etc/chrony/drift 2>/dev/null || true
 	fi
 
