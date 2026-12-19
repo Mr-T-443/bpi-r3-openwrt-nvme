@@ -1,22 +1,30 @@
 From: Shuhaib <Mr-T-443@users.noreply.github.com>
-Subject: [PATCH] arm64: dts: mediatek: bpi-r3: add DS3231 RTC on i2c0 and pps-gpio on pin 12
+Subject: [PATCH] arm64: dts: mediatek: bpi-r3: add DS3231 RTC, AT24C32 EEPROM and pps-gpio
 
-Wire the ZS-042 DS3231 RTC on &i2c0 (0x68, 26-pin header pins 3/5) and
-linux pps-gpio on PCM_CLK (pio 64, 26-pin header pin 12) fed by the
-DS3231 1 Hz SQW output. The falling edge of the DS3231 1 Hz square wave
-aligns with the internal 1-second rollover.
+Wire the ZS-042 module on &i2c0 (26-pin header pins 3/5) and linux
+pps-gpio on PCM_CLK (pio 64, 26-pin header pin 12) fed by the DS3231
+1 Hz SQW output:
+- rtc@68 (maxim,ds3231): /dev/rtc0 + onboard TCXO hwmon temp sensor
+- eeprom@57 (atmel,24c32): 4 KiB I2C EEPROM (/sys/bus/i2c/devices/0-0057/eeprom)
+- pps (pps-gpio, falling edge aligned with DS3231 1-second rollover): /dev/pps0
 
 Signed-off-by: Shuhaib <Mr-T-443@users.noreply.github.com>
 ---
- arch/arm64/boot/dts/mediatek/mt7986a-bananapi-bpi-r3.dts | 13 +++++++++++++
- 1 file changed, 13 insertions(+)
+ arch/arm64/boot/dts/mediatek/mt7986a-bananapi-bpi-r3.dts | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
 
 --- a/arch/arm64/boot/dts/mediatek/mt7986a-bananapi-bpi-r3.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt7986a-bananapi-bpi-r3.dts
-@@ -222,6 +222,19 @@
+@@ -222,6 +222,25 @@
  	pinctrl-names = "default";
  	pinctrl-0 = <&i2c_pins>;
  	status = "okay";
++
++	eeprom@57 {
++		compatible = "atmel,24c32";
++		reg = <0x57>;
++		pagesize = <32>;
++	};
 +
 +	rtc@68 {
 +		compatible = "maxim,ds3231";
