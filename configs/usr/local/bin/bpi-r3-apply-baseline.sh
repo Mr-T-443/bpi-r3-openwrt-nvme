@@ -267,3 +267,22 @@ if [ -f /etc/config/irqbalance ]; then
 	uci set irqbalance.irqbalance.enabled='1'
 	uci commit irqbalance
 fi
+
+# 7. Register LuCI Custom Commands for ont-nokia USB backup failover (idempotent)
+if [ -f /etc/config/luci ]; then
+	for sec in $(uci show luci 2>/dev/null | sed -n "s/^luci\.\([^.]*\)=command$/\1/p"); do
+		cmd=$(uci -q get "luci.${sec}.command" || true)
+		case "$cmd" in
+			*"bpi-r3-failover.sh"*) uci -q delete "luci.${sec}" || true ;;
+		esac
+	done
+	S1=$(uci add luci command)
+	uci set "luci.${S1}.name=Backup Internet ON (Nokia USB)"
+	uci set "luci.${S1}.command=/usr/local/bin/bpi-r3-failover.sh on"
+	uci set "luci.${S1}.public=0"
+	S2=$(uci add luci command)
+	uci set "luci.${S2}.name=Backup Internet OFF (BSNL FTTH)"
+	uci set "luci.${S2}.command=/usr/local/bin/bpi-r3-failover.sh off"
+	uci set "luci.${S2}.public=0"
+	uci commit luci
+fi

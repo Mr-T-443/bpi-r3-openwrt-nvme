@@ -137,6 +137,7 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./usr/local/bin/bpi-r3-apply-baseline.sh \
 	./usr/local/bin/bpi-r3-dns-check.sh \
 	./usr/local/bin/bpi-r3-factory-reset.sh \
+	./usr/local/bin/bpi-r3-failover.sh \
 	./usr/local/bin/bpi-r3-install-extras.sh \
 	./usr/local/bin/bpi-r3-pppoe-redial.sh \
 	./usr/local/bin/bpi-r3-rtc-sync.sh \
@@ -342,6 +343,7 @@ for req_file in \
 	./lib/upgrade/zz-nvme-bpi-r3.sh \
 	./usr/local/bin/bpi-r3-apply-baseline.sh \
 	./usr/local/bin/bpi-r3-factory-reset.sh \
+	./usr/local/bin/bpi-r3-failover.sh \
 	./usr/local/bin/bpi-r3-install-extras.sh \
 	./usr/local/bin/bpi-r3-dns-check.sh \
 	./usr/local/bin/bpi-r3-pppoe-redial.sh \
@@ -402,6 +404,7 @@ for sh_file in \
 	"${TMP}/usr/local/bin/bpi-r3-apply-baseline.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-dns-check.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-factory-reset.sh" \
+	"${TMP}/usr/local/bin/bpi-r3-failover.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-install-extras.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-pppoe-redial.sh" \
 	"${TMP}/usr/local/bin/bpi-r3-rtc-sync.sh" \
