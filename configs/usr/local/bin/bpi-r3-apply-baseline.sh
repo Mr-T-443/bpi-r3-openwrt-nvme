@@ -79,7 +79,7 @@ if [ -f /etc/config/uhttpd ] && uci -q get uhttpd.main >/dev/null 2>&1; then
 fi
 
 # Ensure core daemons are enabled (safe on upgrades if new service files were extracted)
-for svc in bpi-r3-perf bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon mosquitto samba4 wsdd2 irqbalance ttyd sshd cron onud; do
+for svc in bpi-r3-perf bpi-r3-rtc-pps bpi-r3-dnssec-time chronyd dnsmasq https-dns-proxy avahi-daemon mosquitto samba4 wsdd2 irqbalance ttyd sshd cron onud; do
 	/etc/init.d/${svc} enable 2>/dev/null || true
 done
 for svc in sysntpd; do

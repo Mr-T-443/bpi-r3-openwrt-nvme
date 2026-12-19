@@ -126,6 +126,7 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./etc/avahi/avahi-daemon.conf \
 	./etc/ssh/sshd_config \
 	./etc/uci-defaults/99-bpi-r3-nvme-opt \
+	./etc/init.d/bpi-r3-rtc-pps \
 	./etc/init.d/bpi-r3-dnssec-time \
 	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
@@ -343,6 +344,7 @@ for req_file in \
 	./usr/local/bin/bpi-r3-safe-reboot.sh \
 	./usr/local/bin/bpi-r3-upgrade.sh \
 	./etc/init.d/bpi-r3-perf \
+	./etc/init.d/bpi-r3-rtc-pps \
 	./etc/init.d/bpi-r3-dnssec-time \
 	./etc/init.d/onud \
 	./usr/sbin/onud \
@@ -373,6 +375,7 @@ done
 
 for sh_file in \
 	"${TMP}/etc/uci-defaults/99-bpi-r3-nvme-opt" \
+	"${TMP}/etc/init.d/bpi-r3-rtc-pps" \
 	"${TMP}/etc/init.d/bpi-r3-dnssec-time" \
 	"${TMP}/etc/hotplug.d/iface/95-voip-bsnl" \
 	"${TMP}/etc/hotplug.d/ntp/90-bpi-r3-dnssec-time" \

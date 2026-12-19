@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+# Configure wired DS3231 RTC (i2c-0 @ 0x68) and 1 Hz SQW output (Pin 12 / pio 64).
+# Runs before bpi-r3-dnssec-time (START=18) and dnsmasq (START=19) so a valid
+# battery-backed RTC restores accurate UTC time before DNSSEC and NTP bootstrap.
+
+START=17
+
+start() {
+	local bus=0 addr=0x68 ctrl new_ctrl new_hex
+
+	# Ensure DS3231 SQW outputs 1 Hz square wave (INTCN=0, RS2=0, RS1=0; mask 0x1c)
+	# even after a CR2032 battery swap. Preserve EOSC/BBSQW/CONV and other bits.
+	if [ -e "/dev/i2c-${bus}" ] && command -v i2cget >/dev/null 2>&1 && command -v i2cset >/dev/null 2>&1; then
+		ctrl=$(i2cget -f -y "$bus" "$addr" 0x0e b 2>/dev/null || true)
+		case "$ctrl" in
+			0x[0-9a-fA-F]*)
+				new_ctrl=$((ctrl & ~0x1c))
+				if [ "$new_ctrl" -ne "$((ctrl))" ]; then
+					new_hex=$(printf '0x%02x' "$new_ctrl")
+					if i2cset -f -y "$bus" "$addr" 0x0e "$new_hex" b >/dev/null 2>&1; then
+						logger -t bpi-r3-rtc-pps "enabled 1Hz SQW on DS3231 (0x0e: ${ctrl} -> ${new_hex})"
+					fi
+				fi
+				;;
+		esac
+	fi
+
+	# Restore system clock from hardware RTC if OSF is clear and time is valid.
+	if [ -c /dev/rtc0 ] && command -v hwclock >/dev/null 2>&1; then
+		if hwclock -r -f /dev/rtc0 -u >/dev/null 2>&1; then
+			if hwclock -s -f /dev/rtc0 -u >/dev/null 2>&1; then
+				logger -t bpi-r3-rtc-pps "restored system clock from /dev/rtc0: $(date -u)"
+			fi
+		else
+			logger -t bpi-r3-rtc-pps "/dev/rtc0 time invalid (OSF set?); waiting for NTP sync"
+		fi
+	fi
+}

@@ -1,0 +1,35 @@
+From: Shuhaib <Mr-T-443@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: mediatek: bpi-r3: add DS3231 RTC on i2c0 and pps-gpio on pin 12
+
+Wire the ZS-042 DS3231 RTC on &i2c0 (0x68, 26-pin header pins 3/5) and
+linux pps-gpio on PCM_CLK (pio 64, 26-pin header pin 12) fed by the
+DS3231 1 Hz SQW output. The falling edge of the DS3231 1 Hz square wave
+aligns with the internal 1-second rollover.
+
+Signed-off-by: Shuhaib <Mr-T-443@users.noreply.github.com>
+---
+ arch/arm64/boot/dts/mediatek/mt7986a-bananapi-bpi-r3.dts | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+--- a/arch/arm64/boot/dts/mediatek/mt7986a-bananapi-bpi-r3.dts
++++ b/arch/arm64/boot/dts/mediatek/mt7986a-bananapi-bpi-r3.dts
+@@ -222,6 +222,19 @@
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&i2c_pins>;
+ 	status = "okay";
++
++	rtc@68 {
++		compatible = "maxim,ds3231";
++		reg = <0x68>;
++	};
++};
++
++/ {
++	pps {
++		compatible = "pps-gpio";
++		gpios = <&pio 64 GPIO_ACTIVE_HIGH>;
++		assert-falling-edge;
++	};
+ };
+ 
+ &pcie {
