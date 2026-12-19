@@ -286,3 +286,9 @@ if [ -f /etc/config/luci ]; then
 	uci set "luci.${S2}.public=0"
 	uci commit luci
 fi
+
+# 8. Keep primary WAN default route at metric 10 so USB failover (metric 5) cleanly wins
+if uci -q get network.wan >/dev/null 2>&1; then
+	uci set network.wan.metric='10'
+	uci commit network
+fi
