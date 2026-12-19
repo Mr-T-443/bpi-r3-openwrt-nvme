@@ -141,7 +141,8 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./usr/local/bin/bpi-r3-pppoe-redial.sh \
 	./usr/local/bin/bpi-r3-rtc-sync.sh \
 	./usr/local/bin/bpi-r3-safe-reboot.sh \
-	./usr/local/bin/bpi-r3-upgrade.sh 2>/dev/null || true
+	./usr/local/bin/bpi-r3-upgrade.sh \
+	./usr/local/bin/bpi-r3-wg-setup.sh 2>/dev/null || true
 
 echo ""
 echo "--- Release & Version Check ---"
@@ -370,7 +371,6 @@ for req_file in \
 	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/iface/99-duckdns \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
-	./etc/duckdns.conf.example \
 	./etc/config/siproxd \
 	./etc/asterisk/rtp.conf \
 	./etc/mosquitto/mosquitto.conf \
