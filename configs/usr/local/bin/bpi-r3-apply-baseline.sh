@@ -195,25 +195,10 @@ if uci -q get firewall.@defaults[0] >/dev/null 2>&1; then
 	for zone in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p"); do
 		uci set firewall.${zone}.mtu_fix='1'
 	done
-	# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to sync time from local Chrony (UDP/123)
+	# Clean up legacy static SFP ONU firewall rules; onud manages Allow-SFP-ONU-UDP (UDP/4177) dynamically via procd/fw4
 	uci -q delete firewall.sfp_onu_ntp || true
-	uci set firewall.sfp_onu_ntp=rule
-	uci set firewall.sfp_onu_ntp.name='Allow-SFP-ONU-NTP'
-	uci set firewall.sfp_onu_ntp.src='wan'
-	uci set firewall.sfp_onu_ntp.src_ip='192.168.0.1'
-	uci set firewall.sfp_onu_ntp.dest_port='123'
-	uci set firewall.sfp_onu_ntp.proto='udp'
-	uci set firewall.sfp_onu_ntp.target='ACCEPT'
-	# Allow SFP ONU (192.168.0.1) on sfp1/wan zone to stream UDP+JSONL telemetry & time sync to onud (UDP/4177)
 	uci -q delete firewall.sfp_onu_mqtt || true
 	uci -q delete firewall.sfp_onu_udp || true
-	uci set firewall.sfp_onu_udp=rule
-	uci set firewall.sfp_onu_udp.name='Allow-SFP-ONU-UDP'
-	uci set firewall.sfp_onu_udp.src='wan'
-	uci set firewall.sfp_onu_udp.src_ip='192.168.0.1'
-	uci set firewall.sfp_onu_udp.dest_port='4177'
-	uci set firewall.sfp_onu_udp.proto='udp'
-	uci set firewall.sfp_onu_udp.target='ACCEPT'
 	uci commit firewall
 else
 	echo "WARNING: firewall.@defaults[0] missing; skipping firewall baseline settings." >&2
