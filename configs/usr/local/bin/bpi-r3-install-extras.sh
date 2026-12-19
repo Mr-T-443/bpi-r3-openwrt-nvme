@@ -1,7 +1,7 @@
 #!/bin/sh
 # Post-boot installer for deferred optional userspace packages on the lean BPI-R3 image.
 # All custom-kernel kmods (WireGuard, CAKE, BBR, USB, USB-ACM, USB-serial, exFAT/UTF-8,
-# RTC DS1307/DS3231, AT24C32, PPS-GPIO), core networking, chrony-nts, mosquitto-ssl,
+# RTC DS1307/DS3231, AT24C32, PPS-GPIO), core networking, chrony-nts, siproxd, mosquitto-ssl,
 # avahi mDNS, SQM/CAKE + tc-full + LuCI, OpenSSH client/SFTP, disk/FS tools
 # (incl. f2fsck/mkf2fs), bash, gpiod-tools, i2c-tools, LuCI ttyd/commands/irqbalance,
 # and custom packages (luci-app-onu/onud, luci-app-rtc/rtcd) are already baked into the image.
@@ -19,7 +19,6 @@
 set -eu
 
 PKG_VOIP="asterisk asterisk-app-stack asterisk-app-verbose asterisk-app-voicemail asterisk-bridge-native-rtp asterisk-bridge-simple asterisk-codec-alaw asterisk-codec-g722 asterisk-codec-ulaw asterisk-func-channel asterisk-pjsip asterisk-res-rtp-asterisk asterisk-res-srtp asterisk-res-timing-timerfd asterisk-sounds"
-PKG_VOIP_LITE="siproxd"
 PKG_NAS="samba4-server luci-app-samba4 wsdd2"
 PKG_DOH="https-dns-proxy luci-app-https-dns-proxy ca-certificates"
 PKG_VPN="wireguard-tools luci-proto-wireguard qrencode"
@@ -39,7 +38,6 @@ Usage:
 
 Groups:
   voip        (15) Asterisk 23 PJSIP/SRTP VoIP PBX + sounds
-  voip-lite    (1) siproxd lightweight transparent SIP/RTP proxy (single-phone, no PBX; alt to voip)
   nas          (3) Samba4 SMB2/3 server + LuCI + wsdd2
   doh          (3) https-dns-proxy + LuCI + ca-certificates
   vpn          (3) WireGuard userspace tools + LuCI + qrencode
@@ -53,7 +51,6 @@ EOF
 group_pkgs() {
 	case "$1" in
 		voip)      printf '%s' "$PKG_VOIP" ;;
-		voip-lite) printf '%s' "$PKG_VOIP_LITE" ;;
 		nas)       printf '%s' "$PKG_NAS" ;;
 		doh)       printf '%s' "$PKG_DOH" ;;
 		vpn)       printf '%s' "$PKG_VPN" ;;
@@ -73,7 +70,6 @@ fi
 TO_INSTALL=""
 INSTALLED_DOH=0
 INSTALLED_NAS=0
-INSTALLED_VOIP_LITE=0
 
 for arg in "$@"; do
 	case "$arg" in
@@ -93,7 +89,6 @@ for arg in "$@"; do
 				TO_INSTALL="${TO_INSTALL} ${pkgs}"
 				[ "$arg" = "doh" ] && INSTALLED_DOH=1
 				[ "$arg" = "nas" ] && INSTALLED_NAS=1
-				[ "$arg" = "voip-lite" ] && INSTALLED_VOIP_LITE=1
 			else
 				echo "ERROR: Unknown group '${arg}'." >&2
 				usage >&2
@@ -122,12 +117,6 @@ fi
 if [ "$INSTALLED_NAS" -eq 1 ]; then
 	[ -x /etc/init.d/samba4 ] && /etc/init.d/samba4 enable 2>/dev/null || true
 	[ -x /etc/init.d/wsdd2 ] && /etc/init.d/wsdd2 enable 2>/dev/null || true
-fi
-
-if [ "$INSTALLED_VOIP_LITE" -eq 1 ] && [ -x /etc/init.d/siproxd ]; then
-	[ -x /etc/init.d/asterisk ] && /etc/init.d/asterisk disable 2>/dev/null && /etc/init.d/asterisk stop 2>/dev/null || true
-	/etc/init.d/siproxd enable 2>/dev/null || true
-	/etc/init.d/siproxd restart 2>/dev/null || true
 fi
 
 echo ""

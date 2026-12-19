@@ -85,6 +85,9 @@ done
 for svc in sysntpd; do
 	[ -x /etc/init.d/chronyd ] && /etc/init.d/${svc} disable 2>/dev/null || true
 done
+if [ -x /etc/init.d/siproxd ] && ! /etc/init.d/asterisk enabled 2>/dev/null; then
+	/etc/init.d/siproxd enable 2>/dev/null || true
+fi
 /etc/init.d/ubihealthd disable 2>/dev/null || true
 
 # Stop here when invoked after sysupgrade with preserved user configuration
@@ -127,6 +130,22 @@ if [ "$ULA" = "auto" ] || [ -z "$ULA" ]; then
 fi
 uci set network.globals.packet_steering='1'
 uci set network.lan.ip6assign='60'
+# BSNL FTTH VoIP VLAN 1831 (zero SIP credentials; never hijacks internet route/DNS)
+if ! uci -q get network.dev_sfp1_1831 >/dev/null 2>&1; then
+	uci set network.dev_sfp1_1831='device'
+	uci set network.dev_sfp1_1831.type='8021q'
+	uci set network.dev_sfp1_1831.ifname='sfp1'
+	uci set network.dev_sfp1_1831.vid='1831'
+	uci set network.dev_sfp1_1831.name='sfp1.1831'
+fi
+if ! uci -q get network.voip >/dev/null 2>&1; then
+	uci set network.voip='interface'
+	uci set network.voip.proto='dhcp'
+	uci set network.voip.device='sfp1.1831'
+	uci set network.voip.defaultroute='0'
+	uci set network.voip.peerdns='0'
+	uci set network.voip.multipath='off'
+fi
 uci commit network
 
 LAN4=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
@@ -158,6 +177,11 @@ if uci -q get dhcp.@dnsmasq[0] >/dev/null 2>&1; then
 	uci -q delete dhcp.@dnsmasq[0].doh_backup_noresolv || true
 	# RFC 6762: never leak .local queries upstream to DoH resolvers
 	uci add_list dhcp.@dnsmasq[0].server='/local/'
+	# BSNL FTTH VoIP DNS (private 10.x SBC replies require rebind_domain)
+	uci add_list dhcp.@dnsmasq[0].server='/ftthvoip.bsnl.in/172.30.249.3'
+	uci add_list dhcp.@dnsmasq[0].server='/ftthvoip.bsnl.in/172.30.249.19'
+	uci -q delete dhcp.@dnsmasq[0].rebind_domain || true
+	uci add_list dhcp.@dnsmasq[0].rebind_domain='ftthvoip.bsnl.in'
 else
 	echo "WARNING: dhcp.@dnsmasq[0] missing; skipping dnsmasq baseline settings." >&2
 fi
@@ -199,6 +223,32 @@ if uci -q get firewall.@defaults[0] >/dev/null 2>&1; then
 	uci -q delete firewall.sfp_onu_ntp || true
 	uci -q delete firewall.sfp_onu_mqtt || true
 	uci -q delete firewall.sfp_onu_udp || true
+	# BSNL FTTH VoIP zone & siproxd input rules (no lan->voip forwarding required)
+	if ! uci -q get firewall.voip >/dev/null 2>&1; then
+		uci set firewall.voip='zone'
+		uci set firewall.voip.name='voip'
+		uci set firewall.voip.network='voip'
+		uci set firewall.voip.input='REJECT'
+		uci set firewall.voip.output='ACCEPT'
+		uci set firewall.voip.forward='REJECT'
+		uci set firewall.voip.masq='0'
+	fi
+	if ! uci -q get firewall.voip_dhcp >/dev/null 2>&1; then
+		uci set firewall.voip_dhcp='rule'
+		uci set firewall.voip_dhcp.name='Allow-VoIP-DHCP-Renew'
+		uci set firewall.voip_dhcp.src='voip'
+		uci set firewall.voip_dhcp.proto='udp'
+		uci set firewall.voip_dhcp.dest_port='68'
+		uci set firewall.voip_dhcp.target='ACCEPT'
+	fi
+	if ! uci -q get firewall.voip_sip_rtp >/dev/null 2>&1; then
+		uci set firewall.voip_sip_rtp='rule'
+		uci set firewall.voip_sip_rtp.name='Allow-BSNL-VoIP-SIP-RTP'
+		uci set firewall.voip_sip_rtp.src='voip'
+		uci set firewall.voip_sip_rtp.proto='udp'
+		uci set firewall.voip_sip_rtp.dest_port='5060 7070-7089'
+		uci set firewall.voip_sip_rtp.target='ACCEPT'
+	fi
 	uci commit firewall
 else
 	echo "WARNING: firewall.@defaults[0] missing; skipping firewall baseline settings." >&2
