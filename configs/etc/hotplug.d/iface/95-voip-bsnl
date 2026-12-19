@@ -1,5 +1,5 @@
 #!/bin/sh
-# Dynamic BSNL FTTH VoIP VLAN routing & Asterisk PJSIP bind updater
+# Dynamic BSNL FTTH VoIP VLAN routing & SIP proxy/PBX updater (siproxd / asterisk)
 # Triggered by netifd when the 'voip' interface (e.g. sfp1.1831) comes up or renews DHCP.
 [ "$INTERFACE" = "voip" ] || exit 0
 [ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || exit 0
@@ -15,30 +15,39 @@ DEV=$(printf "%s" "$STATUS" | jsonfilter -e "@.l3_device" 2>/dev/null)
 ip route replace 10.0.0.0/8 via "$GW" dev "$DEV" src "$IP"
 ip route replace 172.30.0.0/16 via "$GW" dev "$DEV" src "$IP"
 
-mkdir -p /var/run/asterisk
-chown asterisk:asterisk /var/run/asterisk 2>/dev/null || true
-chmod 0750 /var/run/asterisk
-
 PREV_IP=""
-[ -f /var/run/asterisk/voip.ip ] && PREV_IP=$(cat /var/run/asterisk/voip.ip 2>/dev/null || true)
+[ -f /var/run/voip.ip ] && PREV_IP=$(cat /var/run/voip.ip 2>/dev/null || true)
+printf "%s" "$IP" > /var/run/voip.ip
 
-cat > /var/run/asterisk/voip-transport.conf <<EOF
+# Optional Asterisk PJSIP dynamic bind (only if Asterisk is installed)
+if [ -x /etc/init.d/asterisk ]; then
+	mkdir -p /var/run/asterisk
+	chown asterisk:asterisk /var/run/asterisk 2>/dev/null || true
+	chmod 0750 /var/run/asterisk
+
+	cat > /var/run/asterisk/voip-transport.conf <<AEOF
 [transport-voip]
 type=transport
 protocol=udp
 bind=${IP}:5060
-EOF
+AEOF
 
-cat > /var/run/asterisk/voip-endpoint.conf <<EOF
+	cat > /var/run/asterisk/voip-endpoint.conf <<AEOF
 [bsnl-trunk](+)
 media_address=${IP}
 bind_rtp_to_media_address=yes
-EOF
+AEOF
 
-chown root:asterisk /var/run/asterisk/voip-transport.conf /var/run/asterisk/voip-endpoint.conf 2>/dev/null || true
-chmod 0640 /var/run/asterisk/voip-transport.conf /var/run/asterisk/voip-endpoint.conf
-printf "%s" "$IP" > /var/run/asterisk/voip.ip
+	chown root:asterisk /var/run/asterisk/voip-transport.conf /var/run/asterisk/voip-endpoint.conf 2>/dev/null || true
+	chmod 0640 /var/run/asterisk/voip-transport.conf /var/run/asterisk/voip-endpoint.conf
+	if [ "$PREV_IP" != "$IP" ] && pidof asterisk >/dev/null 2>&1; then
+		/etc/init.d/asterisk restart >/dev/null 2>&1 &
+	fi
+fi
 
-if [ "$PREV_IP" != "$IP" ] && pidof asterisk >/dev/null 2>&1; then
-	/etc/init.d/asterisk restart >/dev/null 2>&1 &
+# Lightweight siproxd transparent SIP/RTP proxy (start/restart when voip comes up or changes IP)
+if [ -x /etc/init.d/siproxd ] && /etc/init.d/siproxd enabled 2>/dev/null; then
+	if [ "$PREV_IP" != "$IP" ] || ! pidof siproxd >/dev/null 2>&1; then
+		/etc/init.d/siproxd restart >/dev/null 2>&1 &
+	fi
 fi

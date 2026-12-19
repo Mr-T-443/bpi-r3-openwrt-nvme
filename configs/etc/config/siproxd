@@ -1,0 +1,17 @@
+# Banana Pi BPI-R3 — Lightweight Transparent SIP/RTP Proxy (siproxd)
+# Pre-staged UCI configuration for single-phone Linphone/Zoiper over BSNL FTTH VoIP VLAN ('voip').
+# Install via: bpi-r3-install-extras.sh voip-lite
+# Zero SIP credentials stored on the router; phone authenticates directly via Outbound Proxy 192.168.1.1:5060.
+
+config siproxd 'general'
+	option interface_inbound 'lan'
+	option interface_outbound 'voip'
+	option sip_listen_port '5060'
+	option rtp_proxy_enable '1'
+	option rtp_port_low '7070'
+	option rtp_port_high '7089'
+	option rtp_timeout '300'
+	option rtp_dscp '46'
+	option default_expires '600'
+	option silence_log '1'
+	option hosts_allow_reg '192.168.1.0/24'

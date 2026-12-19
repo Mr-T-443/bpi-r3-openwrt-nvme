@@ -43,6 +43,7 @@ if [ ! -s "$GOLDEN" ] || ! tar -tzf "$GOLDEN" >/dev/null 2>&1; then
 		etc/config/chrony \
 		etc/config/mosquitto \
 		etc/config/onu \
+		etc/config/siproxd \
 		etc/asterisk/rtp.conf \
 		etc/hotplug.d/iface/95-samba4-ipv6 \
 		etc/hotplug.d/iface/95-voip-bsnl \

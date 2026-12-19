@@ -367,6 +367,7 @@ for req_file in \
 	./www/luci-static/resources/view/status/include/26_rtc.js \
 	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
+	./etc/config/siproxd \
 	./etc/asterisk/rtp.conf \
 	./etc/mosquitto/mosquitto.conf \
 	./etc/config/mosquitto \
