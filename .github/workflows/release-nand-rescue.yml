@@ -161,6 +161,8 @@ jobs:
           done
 
           # Verify required rescue packages are enabled
+          echo "=== tar/acl/attr in .config ==="
+          grep -iE '^(# )?CONFIG_PACKAGE_(tar|TAR_|libacl|libattr)' .config || true
           for req in \
             CONFIG_PACKAGE_kmod-nvme \
             CONFIG_PACKAGE_kmod-fs-ext4 \
@@ -179,7 +181,11 @@ jobs:
             CONFIG_PACKAGE_curl \
             CONFIG_PACKAGE_tar \
             CONFIG_PACKAGE_luci; do
-            grep -qx "${req}=y" .config || { echo "ERROR: Required symbol ${req} missing!" >&2; exit 1; }
+            if ! grep -qx "${req}=y" .config; then
+              echo "ERROR: Required symbol ${req} missing! State:" >&2
+              grep -E "^(# )?${req}(=| )" .config >&2 || echo "  (not found in .config)" >&2
+              exit 1
+            fi
           done
 
           JOBS="$(( $(nproc) + 1 ))"
