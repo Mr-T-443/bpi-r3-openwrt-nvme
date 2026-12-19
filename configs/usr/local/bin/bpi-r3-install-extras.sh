@@ -21,7 +21,7 @@ PKG_NAS="samba4-server luci-app-samba4 wsdd2"
 PKG_MQTT="mosquitto-ssl mosquitto-client-ssl"
 PKG_DOH="https-dns-proxy luci-app-https-dns-proxy ca-certificates"
 PKG_MDNS="avahi-dbus-daemon avahi-utils"
-PKG_TIME="chrony-nts"
+PKG_TIME=""
 PKG_VPN="wireguard-tools luci-proto-wireguard qrencode"
 PKG_SQM="sqm-scripts luci-app-sqm tc-full"
 PKG_UPNP="miniupnpd-nftables luci-app-upnp"
@@ -37,7 +37,7 @@ usage() {
 	cat <<EOF
 Usage:
   $0 --list                  List available package groups
-  $0 --all                   Install all deferred optional packages (71)
+  $0 --all                   Install all deferred optional packages (69)
   $0 <group> [group...]      Install one or more specific groups
 
 Groups:
@@ -46,7 +46,7 @@ Groups:
   mqtt         (2) Mosquitto MQTT broker (SSL/WS) + client
   doh          (3) https-dns-proxy + LuCI + ca-certificates
   mdns         (2) Avahi mDNS daemon + utils
-  time         (1) Chrony NTS time server/client
+  time         (0) chrony-nts is now baked into the firmware image
   vpn          (3) WireGuard userspace tools + LuCI + qrencode
   sqm          (3) SQM scripts + LuCI + tc-full
   upnp         (2) miniupnpd-nftables + LuCI

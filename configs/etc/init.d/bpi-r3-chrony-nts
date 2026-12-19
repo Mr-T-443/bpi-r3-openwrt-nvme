@@ -1,0 +1,36 @@
+#!/bin/sh /etc/rc.common
+# Emit optional local Chrony drop-ins and safe directory ownership before chronyd (START=15):
+# - /var/etc/chrony.d/20-nts-server.conf: enables NTS server (TCP/4460) ONLY if
+#   per-router TLS cert & key exist in /etc/chrony/nts/ (never baked into public images).
+# - /var/etc/chrony.d/21-pps.conf: monitors DS3231 1 Hz SQW on /dev/pps0 (noselect)
+#   ONLY if /dev/pps0 is present.
+
+START=14
+
+start() {
+	mkdir -p /var/etc/chrony.d /etc/chrony/nts
+
+	# Allow chrony (privdrop user) to write /etc/chrony/drift.tmp while keeping chrony.conf root-owned
+	if grep -q '^chrony:' /etc/group 2>/dev/null; then
+		chown root:chrony /etc/chrony 2>/dev/null || true
+		chmod 775 /etc/chrony 2>/dev/null || true
+		chown chrony:chrony /etc/chrony/nts 2>/dev/null || true
+		chmod 750 /etc/chrony/nts 2>/dev/null || true
+		[ -e /etc/chrony/drift ] && chown chrony:chrony /etc/chrony/drift 2>/dev/null || true
+	fi
+
+	if [ -s /etc/chrony/nts/server.crt ] && [ -s /etc/chrony/nts/server.key ]; then
+		cat > /var/etc/chrony.d/20-nts-server.conf << 'EOF'
+ntsservercert /etc/chrony/nts/server.crt
+ntsserverkey /etc/chrony/nts/server.key
+EOF
+	else
+		rm -f /var/etc/chrony.d/20-nts-server.conf
+	fi
+
+	if [ -c /dev/pps0 ]; then
+		echo "refclock PPS /dev/pps0 refid SQW poll 4 precision 1e-4 noselect" > /var/etc/chrony.d/21-pps.conf
+	else
+		rm -f /var/etc/chrony.d/21-pps.conf
+	fi
+}
