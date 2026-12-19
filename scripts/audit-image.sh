@@ -355,6 +355,13 @@ for req_file in \
 	./www/luci-static/resources/view/status/onu/dashboard.js \
 	./www/luci-static/resources/view/status/onu/onu.css \
 	./www/luci-static/resources/view/status/include/25_onu.js \
+	./etc/init.d/rtcd \
+	./usr/sbin/rtcd \
+	./etc/config/rtc \
+	./usr/share/rpcd/ucode/luci.rtc \
+	./www/luci-static/resources/view/status/rtc/dashboard.js \
+	./www/luci-static/resources/view/status/rtc/rtc.css \
+	./www/luci-static/resources/view/status/include/26_rtc.js \
 	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
 	./etc/asterisk/rtp.conf \

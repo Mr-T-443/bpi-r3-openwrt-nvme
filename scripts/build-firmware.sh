@@ -26,6 +26,9 @@ OPENWRT_FALLBACK_URL="https://github.com/openwrt/openwrt.git"
 LUCI_ONU_URL="${LUCI_ONU_URL:-https://github.com/Mr-T-443/luci-app-onu.git}"
 LUCI_ONU_REF="${LUCI_ONU_REF:-main}"
 LUCI_ONU_COMMIT="unknown"
+LUCI_RTC_URL="${LUCI_RTC_URL:-https://github.com/Mr-T-443/luci-app-rtc.git}"
+LUCI_RTC_REF="${LUCI_RTC_REF:-main}"
+LUCI_RTC_COMMIT="unknown"
 TAG="v25.12.6"
 FEED_BRANCH="auto"
 WORKTREE=""
@@ -47,6 +50,8 @@ while [[ $# -gt 0 ]]; do
 		--openwrt-url)            OPENWRT_URL="$2"; shift 2 ;;
 		--luci-onu-url)           LUCI_ONU_URL="$2"; shift 2 ;;
 		--luci-onu-ref)           LUCI_ONU_REF="$2"; shift 2 ;;
+		--luci-rtc-url)           LUCI_RTC_URL="$2"; shift 2 ;;
+		--luci-rtc-ref)           LUCI_RTC_REF="$2"; shift 2 ;;
 		--worktree)               WORKTREE="$2"; shift 2 ;;
 		--dl-dir)                 DL_DIR="$2"; shift 2 ;;
 		--ccache-dir)             CCACHE_DIR="$2"; shift 2 ;;
@@ -216,9 +221,22 @@ LUCI_ONU_COMMIT=$(git -C "${ONU_CLONE_TMP}" rev-parse HEAD)
 cp -a "${ONU_CLONE_TMP}/openwrt/Makefile" "${ONU_CLONE_TMP}/src" "${ONU_CLONE_TMP}/root" "${ONU_CLONE_TMP}/htdocs" "${ONU_PKG_DST}/"
 sed -i 's|\$(CURDIR)/\.\./|$(CURDIR)/|g' "${ONU_PKG_DST}/Makefile"
 rm -rf "${ONU_CLONE_TMP}"
+echo "  Staged luci-app-onu commit: ${LUCI_ONU_COMMIT}"
+
+# Stage custom out-of-tree package: rtcd + luci-app-rtc (Mr-T-443/luci-app-rtc)
+echo "  Staging custom package luci-app-rtc (${LUCI_RTC_URL} @ ${LUCI_RTC_REF})..."
+RTC_PKG_DST="${WORKTREE}/package/custom/luci-app-rtc"
+RTC_CLONE_TMP=$(mktemp -d)
+rm -rf "${RTC_PKG_DST}"
+mkdir -p "${RTC_PKG_DST}"
+git clone --depth 1 --branch "${LUCI_RTC_REF}" "${LUCI_RTC_URL}" "${RTC_CLONE_TMP}"
+LUCI_RTC_COMMIT=$(git -C "${RTC_CLONE_TMP}" rev-parse HEAD)
+cp -a "${RTC_CLONE_TMP}/openwrt/Makefile" "${RTC_CLONE_TMP}/src" "${RTC_CLONE_TMP}/root" "${RTC_CLONE_TMP}/htdocs" "${RTC_PKG_DST}/"
+sed -i 's|\$(CURDIR)/\.\./|$(CURDIR)/|g' "${RTC_PKG_DST}/Makefile"
+rm -rf "${RTC_CLONE_TMP}"
 # Refresh package metadata index so defconfig always discovers custom packages
 rm -rf "${WORKTREE}/tmp/.packageinfo" "${WORKTREE}/tmp/info"
-echo "  Staged luci-app-onu commit: ${LUCI_ONU_COMMIT}"
+echo "  Staged luci-app-rtc commit: ${LUCI_RTC_COMMIT}"
 
 # ------------------------------------------------------------------------------
 # 3. Apply version-agnostic kernel config fragment & custom kernel patches
@@ -586,6 +604,7 @@ fi
 	echo "kernel_config=${KVER_LABEL}"
 	echo "kernel_patches=${APPLIED_KPATCHES[*]:-none}"
 	echo "luci_app_onu=${LUCI_ONU_COMMIT} (${LUCI_ONU_URL}#${LUCI_ONU_REF})"
+	echo "luci_app_rtc=${LUCI_RTC_COMMIT} (${LUCI_RTC_URL}#${LUCI_RTC_REF})"
 	echo "feed_branch=${FEED_BRANCH}"
 	echo "baked_packages=$(wc -l < "${REL_DIR}/packages.manifest")"
 	for fd in feeds/packages feeds/luci feeds/routing feeds/telephony feeds/video; do
