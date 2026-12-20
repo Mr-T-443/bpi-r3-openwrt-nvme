@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# Ensures nlbwmon commits its in-memory database to NVMe (/srv/data/nlbwmon)
+# before ANY manual, automatic, or scheduled reboot/poweroff.
+START=99
+STOP=10
+
+save_db() {
+	if [ -x /usr/sbin/nlbw ] && pidof nlbwmon >/dev/null 2>&1; then
+		/usr/sbin/nlbw -c commit >/dev/null 2>&1 && \
+			logger -t nlbwmon-save "Committed nlbwmon database to NVMe" || \
+			logger -t nlbwmon-save "WARNING: nlbw -c commit failed"
+		sync
+	fi
+}
+
+start() { :; }
+stop() { save_db; }
+shutdown() { save_db; }

@@ -1,0 +1,38 @@
+config nlbwmon
+	# 2 MiB netlink buffer prevents dropped conntrack updates during bursts
+	option netlink_buffer_size '2097152'
+
+	# Commit in-memory DB to NVMe every 15 minutes (low write wear, minimal loss on power cut)
+	option commit_interval '15m'
+
+	# Refresh live conntrack counters every 30 seconds
+	option refresh_interval '30s'
+
+	# Persistent NVMe storage (preserved across reboots and full OS sysupgrades)
+	option database_directory '/srv/data/nlbwmon'
+
+	# Retain 12 monthly accounting periods (1 year)
+	option database_generations '12'
+
+	# Start new accounting period on the 1st of each month
+	option database_interval '1'
+
+	# Generous cap (50k entries) prevents runaway RAM under floods while keeping full history
+	option database_limit '50000'
+
+	# Allocate memory on demand (2 GB RAM router)
+	option database_prealloc '0'
+
+	# Gzip-compress archived database months
+	option database_compress '1'
+
+	# Protocol classification table
+	option protocol_database '/usr/share/nlbwmon/protocols'
+
+	# Track LAN (IPv4 + delegated IPv6 prefix), private RFC1918, and WireGuard VPN subnets
+	list local_network '192.168.0.0/16'
+	list local_network '172.16.0.0/12'
+	list local_network '10.0.0.0/8'
+	list local_network 'lan'
+	list local_network 'wg_home'
+	list local_network 'wg_game'

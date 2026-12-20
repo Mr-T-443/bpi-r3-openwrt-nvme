@@ -129,6 +129,8 @@ tar -xzf "$ROOTFS" -C "$TMP" \
 	./etc/init.d/bpi-r3-chrony-nts \
 	./etc/init.d/bpi-r3-rtc-pps \
 	./etc/init.d/bpi-r3-dnssec-time \
+	./etc/init.d/nlbwmon-save \
+	./etc/config/nlbwmon \
 	./etc/hotplug.d/iface/95-voip-bsnl \
 	./etc/hotplug.d/iface/99-duckdns \
 	./etc/hotplug.d/ntp/90-bpi-r3-dnssec-time \
@@ -355,6 +357,8 @@ for req_file in \
 	./etc/init.d/bpi-r3-chrony-nts \
 	./etc/init.d/bpi-r3-rtc-pps \
 	./etc/init.d/bpi-r3-dnssec-time \
+	./etc/init.d/nlbwmon-save \
+	./etc/config/nlbwmon \
 	./etc/init.d/onud \
 	./usr/sbin/onud \
 	./etc/config/onu \
@@ -397,6 +401,7 @@ for sh_file in \
 	"${TMP}/etc/init.d/bpi-r3-chrony-nts" \
 	"${TMP}/etc/init.d/bpi-r3-rtc-pps" \
 	"${TMP}/etc/init.d/bpi-r3-dnssec-time" \
+	"${TMP}/etc/init.d/nlbwmon-save" \
 	"${TMP}/etc/hotplug.d/iface/95-voip-bsnl" \
 	"${TMP}/etc/hotplug.d/iface/99-duckdns" \
 	"${TMP}/etc/hotplug.d/ntp/90-bpi-r3-dnssec-time" \

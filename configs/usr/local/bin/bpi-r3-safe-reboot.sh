@@ -99,6 +99,9 @@ if [ -n "$FSTRIM_BIN" ]; then
 else
 	logger -t bpi-r3-fstrim "fstrim not installed; skipping NVMe TRIM"
 fi
+if [ -x /usr/sbin/nlbw ] && pidof nlbwmon >/dev/null 2>&1; then
+	/usr/sbin/nlbw -c commit >/dev/null 2>&1 && logger -t bpi-r3-cron "Committed nlbwmon database to NVMe" || logger -t bpi-r3-cron "WARNING: nlbw -c commit failed"
+fi
 touch /etc/sysfixtime.stamp
 sync
 sleep 3

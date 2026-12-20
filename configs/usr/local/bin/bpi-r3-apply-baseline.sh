@@ -220,10 +220,12 @@ ${LAN4} bpir3 bpir3.lan bpir3.local
 ${LAN6} bpir3 bpir3.lan bpir3.local
 EOF
 
-# 5. Firewall4: Enable MediaTek PPE Hardware Flow Offloading + PPPoE MSS Clamping (mtu_fix)
+# 5. Firewall4: Keep flow offloading disabled for accurate nlbwmon accounting & SQM/CAKE
+#    (BPI-R3 quad Cortex-A53 routes >1 Gbps in software; zero impact on 100/100 Mbps FTTH)
+#    + PPPoE MSS Clamping (mtu_fix)
 if uci -q get firewall.@defaults[0] >/dev/null 2>&1; then
-	uci set firewall.@defaults[0].flow_offloading='1'
-	uci set firewall.@defaults[0].flow_offloading_hw='1'
+	uci set firewall.@defaults[0].flow_offloading='0'
+	uci set firewall.@defaults[0].flow_offloading_hw='0'
 	for zone in $(uci show firewall 2>/dev/null | sed -n "s/^firewall\.\([^.]*\)\.name='\(lan\|wan\)'$/\1/p"); do
 		uci set firewall.${zone}.mtu_fix='1'
 	done
@@ -292,3 +294,9 @@ if uci -q get network.wan >/dev/null 2>&1; then
 	uci set network.wan.metric='10'
 	uci commit network
 fi
+
+# 9. Persistent NVMe directory & shutdown hook for nlbwmon bandwidth monitor
+mkdir -p /srv/data/nlbwmon
+chmod 750 /srv/data/nlbwmon
+[ -x /etc/init.d/nlbwmon ] && /etc/init.d/nlbwmon enable >/dev/null 2>&1 || true
+[ -x /etc/init.d/nlbwmon-save ] && /etc/init.d/nlbwmon-save enable >/dev/null 2>&1 || true
