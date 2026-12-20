@@ -300,3 +300,12 @@ mkdir -p /srv/data/nlbwmon
 chmod 750 /srv/data/nlbwmon
 [ -x /etc/init.d/nlbwmon ] && /etc/init.d/nlbwmon enable >/dev/null 2>&1 || true
 [ -x /etc/init.d/nlbwmon-save ] && /etc/init.d/nlbwmon-save enable >/dev/null 2>&1 || true
+
+# 10. Persist DHCPv4 leases on NVMe so active clients remain visible in LuCI across reboots
+if uci -q get dhcp.@dnsmasq[0] >/dev/null 2>&1; then
+	mkdir -p /srv/data
+	[ -e /srv/data/dhcp.leases ] || touch /srv/data/dhcp.leases
+	chmod 644 /srv/data/dhcp.leases
+	uci set dhcp.@dnsmasq[0].leasefile='/srv/data/dhcp.leases'
+	uci commit dhcp
+fi

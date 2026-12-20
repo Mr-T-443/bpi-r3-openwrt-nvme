@@ -225,14 +225,18 @@ if [[ -f "$FULL_CFG" ]]; then
 		'CONFIG_KERNEL_CC_STACKPROTECTOR_STRONG=y' \
 		'CONFIG_KERNEL_STACKPROTECTOR_STRONG=y' \
 		'CONFIG_PKG_FORTIFY_SOURCE_2=y' \
-		'CONFIG_PKG_RELRO_FULL=y' \
-		'CONFIG_PACKAGE_dnsmasq_full_broken_rtc=y'; do
+		'CONFIG_PKG_RELRO_FULL=y'; do
 		if grep -qx "$copt" "$FULL_CFG"; then
 			pass "Build flag verified: ${copt}"
 		else
 			fail "Build flag missing in full.config: ${copt}"
 		fi
 	done
+	if grep -qx 'CONFIG_PACKAGE_dnsmasq_full_broken_rtc=y' "$FULL_CFG"; then
+		fail "CONFIG_PACKAGE_dnsmasq_full_broken_rtc must NOT be set (DS3231 RTC provides real epoch timestamps)"
+	else
+		pass "dnsmasq-full RTC mode enabled (broken_rtc disabled)"
+	fi
 fi
 	if [[ -f "${REL_DIR}/kernel.config" ]]; then
 		for kopt in \
